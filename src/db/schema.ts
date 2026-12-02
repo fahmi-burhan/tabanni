@@ -1,0 +1,93 @@
+/**
+ * Skema database tabanni (PRD §6). Tabel soal-jawab dan akses ditambahkan di fase berikutnya.
+ * Semua pernyataan memakai IF NOT EXISTS supaya aman dijalankan berulang.
+ *
+ * Istilah: book = kitab/nasyrah, type = jenis (book/leaflet),
+ * adoption_status = status tabanni, printed_page = halaman cetak,
+ * review_status = status koreksi.
+ */
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS categories (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS books (
+  id              INTEGER PRIMARY KEY,
+  slug            TEXT NOT NULL UNIQUE,
+  type            TEXT NOT NULL CHECK (type IN ('book', 'leaflet')),
+  adoption_status TEXT NOT NULL DEFAULT 'undetermined'
+                  CHECK (adoption_status IN ('adopted', 'not_adopted', 'undetermined')),
+  title           TEXT NOT NULL,
+  alt_title       TEXT,
+  author          TEXT,
+  description     TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS book_categories (
+  book_id     INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  PRIMARY KEY (book_id, category_id)
+);
+
+CREATE TABLE IF NOT EXISTS editions (
+  id        INTEGER PRIMARY KEY,
+  book_id   INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  name      TEXT NOT NULL,
+  publisher TEXT,
+  year      TEXT,
+  pdf_file  TEXT,
+  is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+  UNIQUE (book_id, name)
+);
+-- Hanya satu edisi aktif per kitab.
+CREATE UNIQUE INDEX IF NOT EXISTS editions_one_active ON editions(book_id) WHERE is_active = 1;
+
+CREATE TABLE IF NOT EXISTS pages (
+  id            INTEGER PRIMARY KEY,
+  edition_id    INTEGER NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+  pdf_page      INTEGER NOT NULL,
+  printed_page  TEXT,
+  text          TEXT NOT NULL,
+  search_text   TEXT NOT NULL,
+  review_status TEXT NOT NULL DEFAULT 'unreviewed'
+                CHECK (review_status IN ('unreviewed', 'reviewed')),
+  method        TEXT,
+  reviewed_at   TEXT,
+  UNIQUE (edition_id, pdf_page)
+);
+CREATE INDEX IF NOT EXISTS pages_printed_idx ON pages(edition_id, printed_page);
+
+CREATE TABLE IF NOT EXISTS chapters (
+  id         INTEGER PRIMARY KEY,
+  edition_id INTEGER NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+  page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL,
+  level      INTEGER NOT NULL CHECK (level BETWEEN 1 AND 6),
+  position   INTEGER NOT NULL
+);
+
+-- Indeks pencarian kata kunci atas teks yang sudah dinormalisasi.
+-- Tokenizer trigram mencocokkan potongan kata, sehingga "الديمقراطيه" juga
+-- menemukan "والديمقراطيه", "بالديمقراطيه", dst. (imbuhan Arab menempel pada kata).
+CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
+  search_text,
+  content = 'pages',
+  content_rowid = 'id',
+  tokenize = 'trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS pages_fts_insert AFTER INSERT ON pages BEGIN
+  INSERT INTO pages_fts(rowid, search_text) VALUES (new.id, new.search_text);
+END;
+CREATE TRIGGER IF NOT EXISTS pages_fts_delete AFTER DELETE ON pages BEGIN
+  INSERT INTO pages_fts(pages_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+END;
+CREATE TRIGGER IF NOT EXISTS pages_fts_update AFTER UPDATE OF search_text ON pages BEGIN
+  INSERT INTO pages_fts(pages_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+  INSERT INTO pages_fts(rowid, search_text) VALUES (new.id, new.search_text);
+END;
+`;

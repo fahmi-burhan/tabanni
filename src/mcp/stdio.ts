@@ -4,17 +4,17 @@
  * Catatan: stdout adalah jalur protokol; log hanya boleh ke stderr.
  */
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { bukaDatabaseBaca, pathDatabase } from "../db/koneksi.ts";
-import { buatServer } from "./server.ts";
+import { databasePath, openDatabaseReadonly } from "../db/connection.ts";
+import { createServer } from "./server.ts";
 
-const db = bukaDatabaseBaca();
-console.error(`tabanni MCP (stdio) memakai ${pathDatabase()}`);
+const db = openDatabaseReadonly();
+console.error(`tabanni MCP (stdio) memakai ${databasePath()}`);
 
-const handle = serveStdio(() => buatServer(db));
+const handle = serveStdio(() => createServer(db));
 
-const tutup = () => {
+const shutdown = () => {
   void handle.close();
   db.close();
 };
-process.on("SIGINT", tutup);
-process.on("SIGTERM", tutup);
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

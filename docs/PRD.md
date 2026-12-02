@@ -30,10 +30,10 @@ Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
 
 ### 4.0 Istilah: jenis dan status tabanni
 - Di dokumen ini, **"kitab"** berarti satu publikasi PDF, apa pun jenisnya.
-- **Jenis** publikasi PDF ada dua: `buku` dan `nasyrah`.
-- **Status tabanni** berlaku untuk setiap kitab/nasyrah dan setiap soal-jawab: `tabanni`, `bukan_tabanni`, atau `belum_ditentukan`. Status ini **diisi manual oleh admin** dan tidak pernah ditebak oleh sistem atau AI. Data baru selalu masuk dengan status `belum_ditentukan`.
+- **Jenis** publikasi PDF ada dua: buku (`book`) dan nasyrah (`leaflet`).
+- **Status tabanni** (`adoption_status`) berlaku untuk setiap kitab/nasyrah dan setiap soal-jawab: tabanni (`adopted`), bukan tabanni (`not_adopted`), atau belum ditentukan (`undetermined`). Status ini **diisi manual oleh admin** dan tidak pernah ditebak oleh sistem atau AI. Data baru selalu masuk dengan status `undetermined`.
 - Status tabanni selalu ikut dalam setiap keluaran MCP, supaya AI klien bisa membedakan pendapat yang diadopsi dari yang tidak.
-- Dalam pencarian, secara bawaan **hanya sumber berstatus `tabanni`** yang dicari. Sumber `bukan_tabanni` dan `belum_ditentukan` hanya muncul kalau diminta lewat filter.
+- Dalam pencarian, secara bawaan **hanya sumber berstatus `adopted`** yang dicari. Sumber `not_adopted` dan `undetermined` hanya muncul kalau diminta lewat filter.
 
 ### 4.1 Kitab (PDF)
 - Satu PDF per kitab/nasyrah. Kitab berjilid diperlakukan sebagai kitab terpisah dengan judulnya sendiri dan tidak ditautkan sebagai seri.
@@ -55,15 +55,15 @@ Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
 3. **Impor**: skrip memasukkan file halaman ke database dan membuat versi teks yang dinormalisasi untuk pencarian.
 4. **Koreksi**: admin memeriksa setiap halaman di panel (teks di sebelah gambar), lalu menandai statusnya. Semua halaman dicek, bertahap.
 
-Setiap halaman punya status `belum_dikoreksi` atau `sudah_dikoreksi`, dan status ini ikut dikirim di keluaran MCP.
+Setiap halaman punya status koreksi (`review_status`): belum dikoreksi (`unreviewed`) atau sudah dikoreksi (`reviewed`). Status ini ikut dikirim di keluaran MCP.
 
 ### 5.1 Format file transkripsi (final, diuji pada 4 halaman Democratya)
-- Satu file per halaman: `data/kitab/<slug>/halaman/0002.md`. Nomor file = urutan halaman PDF.
-- Bagian atas file berisi:
-  - `halaman_pdf`;
-  - `halaman_cetak` (`null` kalau tidak tercetak, misalnya sampul);
-  - `status` (`belum_dikoreksi` / `sudah_dikoreksi`);
-  - `metode` (misalnya `transkripsi_claude`).
+- Satu folder per kitab: `data/books/<slug>/`, berisi `book.json` (metadata), `pages/NNNN.md` (transkripsi), dan `images/NNNN.png` (gambar halaman). Nomor file = urutan halaman PDF.
+- Bagian atas file halaman berisi:
+  - `pdf_page`;
+  - `printed_page` (`null` kalau tidak tercetak, misalnya sampul);
+  - `review_status` (`unreviewed` / `reviewed`);
+  - `method` (misalnya `claude_transcription`).
 - Isi ditulis **persis seperti cetakan**, termasuk ejaan dan harakat yang tidak lazim. Kesalahan cetak tidak diperbaiki.
 - Kashida tidak ditulis. Nomor halaman yang tercetak juga tidak ditulis di isi, hanya di bagian atas.
 - Satu paragraf cetak = satu baris. Antarparagraf dipisah satu baris kosong.
@@ -85,32 +85,36 @@ Teks tampilan tetap asli. Versi pencarian dibuat terpisah:
 - ubah angka Arab ke angka Latin.
 
 ## 6. Model data (garis besar)
-- **kategori**: nama, deskripsi. Contoh: ekonomi, hukum, pendidikan. Ditentukan admin.
-- **kitab**: jenis (`buku`/`nasyrah`), status tabanni, judul (Arab), judul alternatif, penulis, deskripsi, kategori. Satu kitab boleh masuk **lebih dari satu kategori**.
-- **edisi**: milik satu kitab; penerbit, tahun, file PDF, penanda edisi aktif (hanya satu per kitab).
-- **halaman**: milik edisi; nomor PDF, nomor cetak, teks asli, teks normal, status koreksi, waktu koreksi.
-- **bab** (daftar isi): judul, tingkat, halaman awal.
-- **soal_jawab**: status tabanni, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
-- **akses**: nama pemegang, hash token, status aktif/dicabut, kuota harian, dibuat.
-- **log_akses**: akses, alat yang dipanggil, parameter ringkas, waktu.
-- Pencarian kata kunci memakai SQLite FTS5 dengan tokenizer **trigram** atas teks normal, supaya kata berimbuhan (و، ف، ب، ال) ikut cocok. Kata kunci minimal 3 huruf.
+Semua nama teknis (tabel, kolom, nilai status, perintah, alat MCP) memakai **bahasa Inggris**. Teks untuk manusia (pesan, deskripsi alat, dokumen) tetap berbahasa Indonesia.
+
+- **categories** (kategori): `name`, `description`. Contoh: ekonomi, hukum, pendidikan. Ditentukan admin.
+- **books** (kitab/nasyrah): `type` (`book`/`leaflet`), `adoption_status`, `title` (Arab), `alt_title`, `author`, `description`. Hubungan ke kategori lewat **book_categories**; satu kitab boleh masuk **lebih dari satu kategori**.
+- **editions** (edisi): milik satu kitab; `publisher`, `year`, `pdf_file`, `is_active` (hanya satu per kitab).
+- **pages** (halaman): milik edisi; `pdf_page`, `printed_page`, `text` (asli), `search_text` (dinormalisasi), `review_status`, `method`, `reviewed_at`.
+- **chapters** (bab/daftar isi): `title`, `level`, `page_id`, `position`.
+- **answers** (soal-jawab, fase 4): `adoption_status`, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
+- **access_tokens** (akses, fase 5): nama pemegang, hash token, aktif/dicabut, kuota harian, dibuat.
+- **access_logs** (log akses, fase 5): token, alat yang dipanggil, parameter ringkas, waktu.
+- Pencarian kata kunci memakai SQLite FTS5 (`pages_fts`) dengan tokenizer **trigram** atas `search_text`, supaya kata berimbuhan (و، ف، ب، ال) ikut cocok. Kata kunci minimal 3 huruf.
+
+Perintah npm: `import <slug> [--overwrite]`, `search "<kata kunci>" [--all] [--book] [--limit]`, `mcp`, `test:mcp`, `test`, `typecheck`.
 
 ## 7. Alat MCP versi 1
 Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sisi klien yang menerjemahkan dan menjawab dalam bahasa penanya.
 
 | Alat | Masukan | Keluaran |
 |---|---|---|
-| `daftar_kategori` | – | nama dan deskripsi kategori |
-| `daftar_kitab` | kategori, jenis, status tabanni (semua opsional) | judul, jenis, status tabanni, penulis, deskripsi, kategori, jumlah halaman |
-| `daftar_isi` | kitab | daftar bab beserta halaman cetak |
-| `cari` | kata kunci **bahasa Arab**, kategori/kitab/jenis/status tabanni (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
-| `buka_halaman` | kitab, halaman cetak | teks satu halaman penuh + rujukan + status tabanni + status koreksi |
-| `cari_ayat` | potongan lafaz ayat (nama surah:ayat menyusul) | tempat ayat itu dikutip di kitab |
-| `cari_soal_jawab` | kata kunci Arab, rentang tahun, status tabanni (opsional) | judul, tanggal, status tabanni, potongan teks, URL |
-| `buka_soal_jawab` | id | teks utuh + tanggal + status tabanni + URL sumber |
+| `list_categories` | – | nama dan deskripsi kategori |
+| `list_books` | `category`, `type`, `adoption_status` (semua opsional) | judul, jenis, status tabanni, penulis, deskripsi, kategori, jumlah halaman |
+| `get_table_of_contents` | `book` | daftar bab beserta halaman cetak |
+| `search` | `query` **bahasa Arab**; `book`/`category`/`type`/`adoption_status`/`limit` (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
+| `get_page` | `book`, `page` (halaman cetak, atau `pdf:<n>`) | teks satu halaman penuh + rujukan + status tabanni + status koreksi |
+| `find_verse` | `verse_text` (potongan lafaz ayat; nama surah:ayat menyusul) | tempat ayat itu dikutip di kitab |
+| `search_answers` | kata kunci Arab, rentang tahun, status tabanni (opsional) | judul, tanggal, status tabanni, potongan teks, URL |
+| `get_answer` | id | teks utuh + tanggal + status tabanni + URL sumber |
 
 Catatan:
-- Pencarian v1 hanya kata kunci bahasa Arab. Deskripsi alat meminta AI klien menerjemahkan pertanyaan berbahasa Indonesia ke kata kunci Arab sebelum memanggil `cari`. Pencarian makna menyusul.
+- Pencarian v1 hanya kata kunci bahasa Arab. Deskripsi alat meminta AI klien menerjemahkan pertanyaan berbahasa Indonesia ke kata kunci Arab sebelum memanggil `search`. Pencarian makna menyusul.
 - Server juga mengirim **instruksi server** ke klien: bedakan "Dari kitab" dan "Analisis AI", sertakan rujukan, bukan fatwa. Ini sifatnya anjuran; klien tidak wajib mematuhi.
 - Teks halaman penuh boleh dikeluarkan. Penangkal pengunduhan massal adalah kuota dan log.
 
@@ -126,7 +130,7 @@ Catatan:
 
 ## 9. Panel admin
 - Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
-- Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `belum_ditentukan`.
+- Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `undetermined`.
 - Koreksi halaman: gambar asli di satu sisi, teks yang bisa disunting di sisi lain, tombol "tandai sudah dikoreksi", dan navigasi halaman berikutnya/sebelumnya. Ada daftar halaman yang belum dikoreksi.
 - Kelola akses: buat token (ditampilkan sekali), cabut, ubah kuota, lihat log pemakaian.
 - Impor: jalankan impor kitab atau soal-jawab dan lihat hasilnya.
@@ -153,7 +157,7 @@ Catatan Windows: npm 11 butuh `allowScripts` untuk better-sqlite3.
 - PDF, gambar halaman, file transkripsi, dan database disimpan di folder `data/` yang **tidak di-commit**.
 - Isi `data/` dikirim ke VPS lewat skrip sinkronisasi terpisah dari deploy kode:
   - database ke `/srv/database/tabanni/`;
-  - **gambar halaman** (dipakai panel admin) ke `/srv/files/tabanni/gambar/`;
+  - **gambar halaman** (dipakai panel admin) ke `/srv/files/tabanni/images/`;
   - **PDF asli** sebagai arsip ke `/srv/files/tabanni/pdf/`. PDF ini tidak ditampilkan ke siapa pun, tapi bisa dirender ulang dengan resolusi lebih tinggi kapan saja.
 - Database hanya menyimpan teks dan alamat file, bukan isi gambarnya.
 - Perkiraan ukuran seluruh korpus: gambar ±1,8 GB, PDF ±60 MB. Semua ikut backup harian restic di VPS.
@@ -163,7 +167,7 @@ Catatan Windows: npm 11 butuh `allowScripts` untuk better-sqlite3.
 1. **Format dan transkripsi uji**: render `Democratya.pdf`, transkripsi 3–5 halaman, lalu kamu periksa akurasinya. Hasilnya menjadi dasar untuk menyepakati format §5.1.
 2. **Kerangka proyek + database + impor 1 kitab** (lokal).
 3. **MCP lokal (stdio)** dengan alat §7 untuk kitab, diuji di Claude Desktop.
-4. **Soal-jawab**: pengambilan data + alat `cari_soal_jawab` dan `buka_soal_jawab`.
+4. **Soal-jawab**: pengambilan data + alat `search_answers` dan `get_answer`.
 5. **MCP di VPS**: Streamable HTTP, akses token/URL, kuota, log. Diuji di Claude, ChatGPT, dan Gemini.
 6. **Panel admin**: desain dengan UI UX Pro Max, lalu koreksi halaman dan kelola data dan akses.
 7. **Transkripsi semua kitab** bertahap, sambil koreksi.
@@ -172,9 +176,9 @@ Catatan Windows: npm 11 butuh `allowScripts` untuk better-sqlite3.
 
 ## 13. Kriteria berhasil versi 1
 - Penguji bisa menyambungkan tabanni di Claude, ChatGPT, dan Gemini, lalu mendapat jawaban yang mengutip kitab dengan halaman cetak yang benar.
-- `buka_halaman` mengembalikan teks yang sama dengan gambar aslinya untuk halaman yang sudah dikoreksi.
+- `get_page` mengembalikan teks yang sama dengan gambar aslinya untuk halaman yang sudah dikoreksi.
 - Token yang dicabut langsung ditolak, dan kuota berjalan.
-- Semua halaman Democratya sudah berstatus `sudah_dikoreksi`.
+- Semua halaman Democratya sudah berstatus `reviewed`.
 
 ## 14. Biaya
 - Anggaran awal Rp500.000.
@@ -188,7 +192,7 @@ Catatan Windows: npm 11 butuh `allowScripts` untuk better-sqlite3.
 | Kesalahan transkripsi AI (harakat ayat, huruf mirip) | status koreksi, pemeriksaan semua halaman oleh admin |
 | Transkripsi manual lewat sesi berjalan lambat untuk ribuan halaman | dikerjakan bertahap per kitab; metode lain bisa dipertimbangkan nanti |
 | URL rahasia bocor | cabut token, kuota, log |
-| Pengunduhan seluruh kitab lewat `buka_halaman` | kuota harian, log |
+| Pengunduhan seluruh kitab lewat `get_page` | kuota harian, log |
 | RAM VPS terbatas (sekitar 1,3 GB bebas) | tidak ada model AI di VPS; embedding lewat API |
 | Klien tidak mematuhi instruksi pelabelan jawaban | diterima di v1; aplikasi sendiri nanti bisa memaksanya |
 | Izin untuk model langganan belum jelas | data tidak di-commit; langganan di luar v1 |

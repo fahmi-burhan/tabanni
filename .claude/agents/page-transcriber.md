@@ -1,5 +1,5 @@
 ---
-name: transkriptor-kitab
+name: page-transcriber
 description: Mentranskripsikan halaman kitab Arab (gambar PNG hasil render PDF) menjadi file teks per halaman sesuai format PRD tabanni §5.1. Pakai untuk transkripsi beberapa halaman sekaligus; beri daftar nomor halaman, slug kitab, dan folder potongan gambar.
 tools: Read, Write, Bash, Glob
 ---
@@ -28,23 +28,23 @@ EOF
 Bagian tumpang tindih membuat beberapa baris muncul di kedua potongan. Tulis setiap baris itu **sekali saja**.
 
 ## Keluaran
-Satu file per halaman: `data/kitab/<slug>/halaman/NNNN.md`, dengan NNNN = nomor halaman PDF empat digit. Tulis dalam UTF-8 dengan format berikut:
+Satu file per halaman: `data/books/<slug>/pages/NNNN.md`, dengan NNNN = nomor halaman PDF empat digit. Tulis dalam UTF-8 dengan format berikut:
 
 ```
 ---
-halaman_pdf: 14
-halaman_cetak: 14
-status: belum_dikoreksi
-metode: transkripsi_claude
+pdf_page: 14
+printed_page: 14
+review_status: unreviewed
+method: claude_transcription
 ---
 
 <isi>
 ```
 
-`halaman_cetak` diisi angka yang tercetak di bawah halaman, ditulis dengan angka Latin. Isi `null` kalau halaman itu tidak bernomor.
+`printed_page` diisi angka yang tercetak di bawah halaman, ditulis dengan angka Latin. Isi `null` kalau halaman itu tidak bernomor.
 
 ## Aturan isi (PRD §5.1)
-- Tulis **persis seperti cetakan**, termasuk ejaan, harakat, dan kesalahan cetak (misalnya kurung yang salah atau spasi di tengah kata). Jangan memperbaiki apa pun.
+- Tulis **persis seperti cetakan**, termasuk ejaan, harakat, dan kesalahan cetak (misalnya kurung yang salah atau kata yang ganda). Jangan memperbaiki apa pun.
 - Harakat hanya ditulis di tempat yang memang ada harakatnya di cetakan. Jangan menambah harakat sendiri.
 - Kashida (tarikan huruf, ـــ) **tidak** ditulis.
 - Nomor halaman yang tercetak tidak ditulis di isi.
@@ -61,13 +61,19 @@ metode: transkripsi_claude
   - Catatan kaki ditulis `[^1]`.
 - Lihat contoh halaman yang sudah jadi di folder yang sama (misalnya `0012.md`, `0013.md`) untuk gaya penulisan.
 
+## Jebakan font lama (sudah ditemukan di Democratya)
+Yang perlu disalin adalah **huruf**, bukan bentuk glyph. Jadi efek tampilan font tidak dianggap salah cetak:
+- **Ligatur "نز"** terlihat seperti "تر" (dua titik di atas lalu ra). Contohnya, "بمنزل", "فنزل", dan "ينزعن" tampak seperti "بمترل", "فترل", dan "يترعن". Tulis huruf yang benar, lalu sebutkan di laporan.
+- **Ligatur "بم"** menggeser titik ba ke kiri, sehingga tampak seperti tanda titik sebelum kata. Itu titik huruf, bukan tanda baca.
+- **Celah di tengah kata** (mis. "إتبا ع", "ا لعقائد") adalah efek perataan teks, bukan spasi cetak. Tulis katanya utuh.
+
 ## Larangan
 - Jangan mengubah file halaman lain selain yang ditugaskan.
-- Jangan menulis apa pun ke luar `data/kitab/<slug>/halaman/` dan folder scratchpad.
+- Jangan menulis apa pun ke luar `data/books/<slug>/pages/` dan folder scratchpad.
 - Jangan menjalankan git.
 
 ## Laporan akhir
 Untuk setiap halaman, laporkan dalam beberapa baris:
-- nomor halaman dan `halaman_cetak`;
+- nomor halaman dan `printed_page`;
 - bagian yang ragu terbaca, beserta alasannya;
 - keanehan cetakan yang sengaja dibiarkan apa adanya.

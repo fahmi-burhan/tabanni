@@ -1,14 +1,14 @@
 # Menjalankan MCP tabanni secara lokal (stdio)
 
 ## Prasyarat
-- Node 24 atau lebih baru. Server dijalankan langsung dengan `node`, karena Node 24 bisa menjalankan TypeScript tanpa langkah build.
-- Database sudah terisi: `npm run impor -- <slug>` (lokasi bawaan `data/tabanni.db`).
+- Node 24 atau lebih baru. Semua perintah dijalankan langsung dengan `node`, karena Node 24 bisa menjalankan TypeScript tanpa langkah build.
+- Database sudah terisi: `npm run import -- <slug>` (lokasi bawaan `data/tabanni.db`).
 
 ## Uji cepat dari terminal
 ```
-npm run uji:mcp
+npm run test:mcp
 ```
-Perintah ini menjalankan server lewat stdio, lalu memanggil `daftar_kitab`, `cari`, `cari_ayat`, dan `buka_halaman`.
+Perintah ini menjalankan server lewat stdio, lalu memanggil `list_books`, `search`, `find_verse`, dan `get_page`.
 
 ## Menyambungkan ke Claude Desktop
 1. Buka Claude Desktop, lalu **Settings → Developer → Edit Config**.
@@ -38,18 +38,23 @@ Server membuka database dalam mode **hanya-baca**. Untuk memakai database lain, 
 
 Jawaban yang diharapkan:
 - dibagi menjadi bagian "Dari kitab" (kutipan Arab + terjemahan + halaman cetak) dan "Analisis AI";
-- memberi catatan untuk halaman yang `belum_dikoreksi`.
+- memberi catatan untuk halaman yang `unreviewed`.
 
 ## Alat yang tersedia
 | Alat | Kegunaan |
 |---|---|
-| `daftar_kategori` | kategori dan jumlah kitab |
-| `daftar_kitab` | kitab beserta slug, jenis, status tabanni, dan jumlah halaman |
-| `daftar_isi` | bab dan halaman cetaknya |
-| `cari` | cari kata kunci bahasa Arab (tanpa harakat, kata berimbuhan ikut cocok) |
-| `buka_halaman` | teks asli satu halaman, memakai nomor cetak atau `pdf:<n>` |
-| `cari_ayat` | tempat sebuah ayat dikutip, dicari dari potongan lafaz |
+| `list_categories` | kategori dan jumlah kitab |
+| `list_books` | kitab beserta slug, jenis, status tabanni, dan jumlah halaman |
+| `get_table_of_contents` | bab dan halaman cetaknya |
+| `search` | cari kata kunci bahasa Arab (tanpa harakat, kata berimbuhan ikut cocok) |
+| `get_page` | teks asli satu halaman, memakai nomor cetak atau `pdf:<n>` |
+| `find_verse` | tempat sebuah ayat dikutip, dicari dari potongan lafaz |
+
+Arti nilai di data:
+- `type`: `book` = buku, `leaflet` = nasyrah.
+- `adoption_status`: `adopted` = tabanni, `not_adopted` = bukan tabanni, `undetermined` = belum ditentukan.
+- `review_status`: `reviewed` = sudah dikoreksi, `unreviewed` = belum dikoreksi.
 
 Batasan saat ini:
-- `cari_ayat` belum bisa mencari dengan nama surah atau nomor ayat.
-- Ayat yang terpotong di pergantian halaman bisa terlewat oleh `cari_ayat`.
+- `find_verse` belum bisa mencari dengan nama surah atau nomor ayat.
+- Ayat yang terpotong di pergantian halaman bisa terlewat oleh `find_verse`.

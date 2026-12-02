@@ -3,114 +3,114 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bukaDatabase, type DB } from "../db/koneksi.ts";
-import { imporKitab } from "../impor/impor-kitab.ts";
-import { buatServer, INSTRUKSI } from "./server.ts";
+import { openDatabase, type DB } from "../db/connection.ts";
+import { importBook } from "../importer/import-book.ts";
+import { createServer, INSTRUCTIONS } from "./server.ts";
 
-const md = (pdf: number, cetak: number | null, isi: string) =>
-  `---\nhalaman_pdf: ${pdf}\nhalaman_cetak: ${cetak ?? "null"}\nstatus: belum_dikoreksi\n---\n\n${isi}\n`;
+const md = (pdf: number, printed: number | null, body: string) =>
+  `---\npdf_page: ${pdf}\nprinted_page: ${printed ?? "null"}\nreview_status: unreviewed\n---\n\n${body}\n`;
 
-let induk: string;
+let parent: string;
 let db: DB;
 let client: Client;
 
 beforeAll(async () => {
-  induk = mkdtempSync(join(tmpdir(), "tabanni-mcp-"));
-  const folder = join(induk, "uji");
-  mkdirSync(join(folder, "halaman"), { recursive: true });
+  parent = mkdtempSync(join(tmpdir(), "tabanni-mcp-"));
+  const folder = join(parent, "test");
+  mkdirSync(join(folder, "pages"), { recursive: true });
   writeFileSync(
-    join(folder, "kitab.json"),
+    join(folder, "book.json"),
     JSON.stringify({
-      slug: "uji",
-      jenis: "buku",
-      status_tabanni: "tabanni",
-      judul: "كتاب الاختبار",
-      kategori: [{ nama: "sistem pemerintahan", deskripsi: "nizham al-hukm" }],
-      edisi: { nama: "edisi pdf" },
+      slug: "test",
+      type: "book",
+      adoption_status: "adopted",
+      title: "كتاب الاختبار",
+      categories: [{ name: "sistem pemerintahan", description: "nizham al-hukm" }],
+      edition: { name: "edisi pdf" },
     }),
   );
-  writeFileSync(join(folder, "halaman", "0001.md"), md(1, null, "# الديمقراطية نظام كفر"));
+  writeFileSync(join(folder, "pages", "0001.md"), md(1, null, "# الديمقراطية نظام كفر"));
   writeFileSync(
-    join(folder, "halaman", "0002.md"),
+    join(folder, "pages", "0002.md"),
     md(2, 2, "قال تعالى:﴿فَلاَ وَرَبِّكَ لاَ يُؤْمِنُونَ حَتَّى يُحَكِّمُوكَ﴾ وهي الحريات العامة."),
   );
-  writeFileSync(join(folder, "halaman", "0003.md"), md(3, 3, "## فصل\n\nوالحريات العامة أربع."));
+  writeFileSync(join(folder, "pages", "0003.md"), md(3, 3, "## فصل\n\nوالحريات العامة أربع."));
 
-  db = bukaDatabase(":memory:");
-  imporKitab(db, folder);
+  db = openDatabase(":memory:");
+  importBook(db, folder);
 
-  const [transportKlien, transportServer] = InMemoryTransport.createLinkedPair();
-  await buatServer(db).connect(transportServer);
-  client = new Client({ name: "uji", version: "1.0.0" });
-  await client.connect(transportKlien);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await createServer(db).connect(serverTransport);
+  client = new Client({ name: "test", version: "1.0.0" });
+  await client.connect(clientTransport);
 });
 
 afterAll(async () => {
   await client.close();
   db.close();
-  rmSync(induk, { recursive: true, force: true });
+  rmSync(parent, { recursive: true, force: true });
 });
 
-async function panggil(name: string, args: Record<string, unknown> = {}) {
-  const hasil = await client.callTool({ name, arguments: args });
-  const teks = (hasil.content as Array<{ type: string; text: string }>)[0]?.text ?? "";
-  return { isError: hasil.isError === true, teks, data: hasil.isError ? null : JSON.parse(teks) };
+async function call(name: string, args: Record<string, unknown> = {}) {
+  const result = await client.callTool({ name, arguments: args });
+  const text = (result.content as Array<{ type: string; text: string }>)[0]?.text ?? "";
+  return { isError: result.isError === true, text, data: result.isError ? null : JSON.parse(text) };
 }
 
 describe("server MCP tabanni", () => {
   it("mengirim instruksi dan enam alat hanya-baca", async () => {
-    expect(client.getInstructions()).toBe(INSTRUKSI);
+    expect(client.getInstructions()).toBe(INSTRUCTIONS);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["buka_halaman", "cari", "cari_ayat", "daftar_isi", "daftar_kategori", "daftar_kitab"],
+      ["find_verse", "get_page", "get_table_of_contents", "list_books", "list_categories", "search"],
     );
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   });
 
-  it("daftar_kategori dan daftar_kitab", async () => {
-    expect((await panggil("daftar_kategori")).data).toEqual([
-      { nama: "sistem pemerintahan", deskripsi: "nizham al-hukm", jumlahKitab: 1 },
+  it("list_categories dan list_books", async () => {
+    expect((await call("list_categories")).data).toEqual([
+      { name: "sistem pemerintahan", description: "nizham al-hukm", book_count: 1 },
     ]);
-    const kitab = (await panggil("daftar_kitab", { kategori: "sistem pemerintahan" })).data;
-    expect(kitab).toHaveLength(1);
-    expect(kitab[0]).toMatchObject({ kitab: "uji", jumlahHalaman: 3, belumDikoreksi: 3, kategori: ["sistem pemerintahan"] });
-    expect((await panggil("daftar_kitab", { status_tabanni: ["bukan_tabanni"] })).data).toEqual([]);
+    const books = (await call("list_books", { category: "sistem pemerintahan" })).data;
+    expect(books).toHaveLength(1);
+    expect(books[0]).toMatchObject({ book: "test", page_count: 3, unreviewed_count: 3, categories: ["sistem pemerintahan"] });
+    expect((await call("list_books", { adoption_status: ["not_adopted"] })).data).toEqual([]);
   });
 
-  it("daftar_isi", async () => {
-    const isi = (await panggil("daftar_isi", { kitab: "uji" })).data;
-    expect(isi.bab).toEqual([
-      { judul: "الديمقراطية نظام كفر", tingkat: 1, halamanCetak: null, halamanPdf: 1 },
-      { judul: "فصل", tingkat: 2, halamanCetak: "3", halamanPdf: 3 },
+  it("get_table_of_contents", async () => {
+    const toc = (await call("get_table_of_contents", { book: "test" })).data;
+    expect(toc.chapters).toEqual([
+      { title: "الديمقراطية نظام كفر", level: 1, printed_page: null, pdf_page: 1 },
+      { title: "فصل", level: 2, printed_page: "3", pdf_page: 3 },
     ]);
   });
 
-  it("cari mengembalikan rujukan, dan catatan bila kosong", async () => {
-    const { hasil } = (await panggil("cari", { kata_kunci: "الحريات العامة" })).data;
-    expect(hasil.map((h: { halamanCetak: string }) => h.halamanCetak).sort()).toEqual(["2", "3"]);
-    const kosong = (await panggil("cari", { kata_kunci: "اقتصاد" })).data;
-    expect(kosong.hasil).toEqual([]);
-    expect(kosong.catatan).toMatch(/bahasa Arab/);
+  it("search mengembalikan rujukan, dan catatan bila kosong", async () => {
+    const { results } = (await call("search", { query: "الحريات العامة" })).data;
+    expect(results.map((r: { printed_page: string }) => r.printed_page).sort()).toEqual(["2", "3"]);
+    const empty = (await call("search", { query: "اقتصاد" })).data;
+    expect(empty.results).toEqual([]);
+    expect(empty.note).toMatch(/bahasa Arab/);
   });
 
-  it("buka_halaman memakai nomor cetak, angka Arab, atau pdf:<n>", async () => {
-    const h = (await panggil("buka_halaman", { kitab: "uji", halaman: "٢" })).data;
-    expect(h).toMatchObject({ halamanCetak: "2", halamanSebelumnya: "pdf:1", halamanBerikutnya: "3" });
-    expect(h.teks).toContain("﴿فَلاَ وَرَبِّكَ");
-    expect((await panggil("buka_halaman", { kitab: "uji", halaman: "pdf:1" })).data.halamanPdf).toBe(1);
+  it("get_page memakai nomor cetak, angka Arab, atau pdf:<n>", async () => {
+    const p = (await call("get_page", { book: "test", page: "٢" })).data;
+    expect(p).toMatchObject({ printed_page: "2", previous_page: "pdf:1", next_page: "3" });
+    expect(p.text).toContain("﴿فَلاَ وَرَبِّكَ");
+    expect((await call("get_page", { book: "test", page: "pdf:1" })).data.pdf_page).toBe(1);
   });
 
-  it("buka_halaman memberi pesan yang jelas bila tidak ditemukan", async () => {
-    const r = await panggil("buka_halaman", { kitab: "uji", halaman: 99 });
+  it("get_page memberi pesan yang jelas bila tidak ditemukan", async () => {
+    const r = await call("get_page", { book: "test", page: 99 });
     expect(r.isError).toBe(true);
-    expect(r.teks).toMatch(/2–3/);
-    expect((await panggil("daftar_isi", { kitab: "tidak-ada" })).isError).toBe(true);
+    expect(r.text).toMatch(/2–3/);
+    expect((await call("get_table_of_contents", { book: "missing" })).isError).toBe(true);
   });
 
-  it("cari_ayat menemukan kutipan tanpa memedulikan harakat", async () => {
-    const { hasil } = (await panggil("cari_ayat", { potongan_ayat: "فلا وربك لا يؤمنون" })).data;
-    expect(hasil).toHaveLength(1);
-    expect(hasil[0]).toMatchObject({ kitab: "uji", halamanCetak: "2" });
-    expect(hasil[0].ayat).toBe("﴿فَلاَ وَرَبِّكَ لاَ يُؤْمِنُونَ حَتَّى يُحَكِّمُوكَ﴾");
+  it("find_verse menemukan kutipan tanpa memedulikan harakat", async () => {
+    const { results } = (await call("find_verse", { verse_text: "فلا وربك لا يؤمنون" })).data;
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ book: "test", printed_page: "2" });
+    expect(results[0].verse).toBe("﴿فَلاَ وَرَبِّكَ لاَ يُؤْمِنُونَ حَتَّى يُحَكِّمُوكَ﴾");
   });
 });
