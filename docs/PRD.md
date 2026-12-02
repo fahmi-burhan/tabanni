@@ -93,7 +93,7 @@ Teks tampilan tetap asli. Versi pencarian dibuat terpisah:
 - **soal_jawab**: status tabanni, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
 - **akses**: nama pemegang, hash token, status aktif/dicabut, kuota harian, dibuat.
 - **log_akses**: akses, alat yang dipanggil, parameter ringkas, waktu.
-- Pencarian kata kunci memakai SQLite FTS5 atas teks normal.
+- Pencarian kata kunci memakai SQLite FTS5 dengan tokenizer **trigram** atas teks normal, supaya kata berimbuhan (و، ف، ب، ال) ikut cocok. Kata kunci minimal 3 huruf.
 
 ## 7. Alat MCP versi 1
 Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sisi klien yang menerjemahkan dan menjawab dalam bahasa penanya.

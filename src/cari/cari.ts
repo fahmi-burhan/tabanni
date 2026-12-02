@@ -51,7 +51,7 @@ export function cari(db: DB, kataKunci: string, opsi: OpsiCari = {}): HasilCari[
       `SELECT k.slug AS kitab, k.judul, k.jenis, k.status_tabanni AS statusTabanni,
               h.halaman_pdf AS halamanPdf, h.halaman_cetak AS halamanCetak,
               h.status_koreksi AS statusKoreksi,
-              snippet(halaman_fts, 0, '[', ']', ' … ', 24) AS cuplikan
+              snippet(halaman_fts, 0, '[', ']', ' … ', 64) AS cuplikan
        FROM halaman_fts
        JOIN halaman h ON h.id = halaman_fts.rowid
        JOIN edisi e ON e.id = h.edisi_id AND e.aktif = 1
