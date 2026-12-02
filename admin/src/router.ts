@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { api, setUnauthorizedHandler } from "./api";
+import AnswersView from "./views/AnswersView.vue";
 import BooksView from "./views/BooksView.vue";
 import ComingSoonView from "./views/ComingSoonView.vue";
 import CorrectionView from "./views/CorrectionView.vue";
@@ -19,7 +20,7 @@ export const router = createRouter({
       meta: { title: "Koreksi halaman" },
     },
     { path: "/kitab", component: ComingSoonView, meta: { title: "Kitab", section: "Kelola kitab, kategori, dan edisi" } },
-    { path: "/soal-jawab", component: ComingSoonView, meta: { title: "Soal-jawab", section: "Status tabanni soal-jawab" } },
+    { path: "/soal-jawab", name: "answers", component: AnswersView, meta: { title: "Soal-jawab" } },
     { path: "/akses", component: ComingSoonView, meta: { title: "Akses & token", section: "Token, kuota, dan log pemakaian" } },
     { path: "/:rest(.*)*", redirect: "/koreksi" },
   ],

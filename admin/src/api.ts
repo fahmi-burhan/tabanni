@@ -55,6 +55,48 @@ export interface Page {
   next_unreviewed_pdf: number | null;
 }
 
+export type TabanniStatus = "tabanni" | "not_tabanni" | "undetermined";
+
+export interface AnswerRow {
+  id: number;
+  title: string;
+  hijri_date: string | null;
+  gregorian_date: string | null;
+  tabanni_status: TabanniStatus;
+  source_url: string;
+  snippet: string | null;
+}
+
+export interface AnswerList {
+  items: AnswerRow[];
+  total: number;
+  page: number;
+  per_page: number;
+  counts: Record<TabanniStatus, number>;
+  years: { year: string | null; count: number }[];
+}
+
+export interface Answer extends Omit<AnswerRow, "snippet"> {
+  pdf_url: string | null;
+  question: string | null;
+  answer: string | null;
+  text: string;
+}
+
+export interface AnswerFilter {
+  status?: TabanniStatus;
+  year?: string;
+  q?: string;
+  page?: number;
+}
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") s.set(k, String(v));
+  const str = s.toString();
+  return str ? `?${str}` : "";
+};
+
 export const api = {
   me: () => request<{ username: string }>("GET", "/me"),
   login: (username: string, password: string) => request<{ ok: true }>("POST", "/login", { username, password }),
@@ -65,6 +107,16 @@ export const api = {
     request<{ pdf_page: number }>("GET", `/books/${slug}/find?printed=${encodeURIComponent(printed)}`),
   savePage: (slug: string, pdf: number, text: string, review_status?: "reviewed" | "unreviewed") =>
     request<Page>("PUT", `/books/${slug}/pages/${pdf}`, { text, review_status }),
+  answers: (f: AnswerFilter) => request<AnswerList>("GET", `/answers${qs({ ...f })}`),
+  answer: (id: number) => request<Answer>("GET", `/answers/${id}`),
+  setAnswerStatus: (ids: number[], status: TabanniStatus) =>
+    request<{ changed: number }>("PUT", "/answers/status", { ids, status }),
+};
+
+export const STATUS_LABEL: Record<TabanniStatus, string> = {
+  tabanni: "tabanni",
+  not_tabanni: "bukan tabanni",
+  undetermined: "belum ditentukan",
 };
 
 export const imageUrl = (slug: string, pdf: number) => `/admin/images/${slug}/${String(pdf).padStart(4, "0")}.png`;

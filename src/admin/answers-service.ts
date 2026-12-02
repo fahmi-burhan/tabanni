@@ -1,0 +1,101 @@
+/**
+ * Soal-jawab di panel admin (PRD §9, tahap 6b): daftar dengan filter, baca utuh, dan ubah status tabanni.
+ * Berbeda dengan alat MCP, admin melihat SEMUA status (bawaan: semua).
+ */
+import type { DB } from "../db/connection.ts";
+import { TABANNI_STATUSES, type TabanniStatus } from "../importer/book-metadata.ts";
+import { buildQuery } from "../search/search.ts";
+
+export interface AnswerListOptions {
+  status?: TabanniStatus;
+  /** Tahun Masehi, atau "none" untuk soal-jawab tanpa tanggal. */
+  year?: number | "none";
+  /** Kata kunci Arab (minimal 3 huruf per kata). */
+  q?: string;
+  page?: number;
+  perPage?: number;
+}
+
+export interface AnswerRow {
+  id: number;
+  title: string;
+  hijri_date: string | null;
+  gregorian_date: string | null;
+  tabanni_status: TabanniStatus;
+  source_url: string;
+  snippet: string | null;
+}
+
+export interface AnswerList {
+  items: AnswerRow[];
+  total: number;
+  page: number;
+  per_page: number;
+  /** Jumlah per status untuk filter tahun/kata kunci yang sama (tanpa filter status). */
+  counts: Record<TabanniStatus, number>;
+  years: { year: string | null; count: number }[];
+}
+
+export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): AnswerList {
+  const perPage = Math.min(Math.max(opts.perPage ?? 50, 1), 200);
+  const page = Math.max(opts.page ?? 1, 1);
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  let from = "answers a";
+  let snippet = "NULL";
+  let order = "a.gregorian_date IS NULL, a.gregorian_date DESC, a.id DESC";
+
+  const query = opts.q ? buildQuery(opts.q) : "";
+  if (opts.q && !query) {
+    return { items: [], total: 0, page, per_page: perPage, counts: emptyCounts(), years: years(db) };
+  }
+  if (query) {
+    from = "answers_fts JOIN answers a ON a.id = answers_fts.rowid";
+    where.push("answers_fts MATCH ?");
+    params.push(query);
+    snippet = "snippet(answers_fts, 0, '[', ']', ' … ', 48)";
+    order = "bm25(answers_fts)";
+  }
+  if (opts.year === "none") where.push("a.gregorian_date IS NULL");
+  else if (opts.year) {
+    where.push("substr(a.gregorian_date, 1, 4) = ?");
+    params.push(String(opts.year));
+  }
+
+  const baseWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const counts = emptyCounts();
+  for (const r of db
+    .prepare(`SELECT a.tabanni_status AS s, COUNT(*) AS n FROM ${from} ${baseWhere} GROUP BY a.tabanni_status`)
+    .all(...params) as { s: TabanniStatus; n: number }[]) {
+    counts[r.s] = r.n;
+  }
+
+  if (opts.status) {
+    where.push("a.tabanni_status = ?");
+    params.push(opts.status);
+  }
+  const fullWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const total = (db.prepare(`SELECT COUNT(*) AS n FROM ${from} ${fullWhere}`).get(...params) as { n: number }).n;
+  const items = db
+    .prepare(
+      `SELECT a.id, a.title, a.hijri_date, a.gregorian_date, a.tabanni_status, a.source_url, ${snippet} AS snippet
+       FROM ${from} ${fullWhere} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    )
+    .all(...params, perPage, (page - 1) * perPage) as AnswerRow[];
+
+  return { items, total, page, per_page: perPage, counts, years: years(db) };
+}
+
+function emptyCounts(): Record<TabanniStatus, number> {
+  return Object.fromEntries(TABANNI_STATUSES.map((s) => [s, 0])) as Record<TabanniStatus, number>;
+}
+
+function years(db: DB) {
+  return db
+    .prepare(
+      `SELECT substr(gregorian_date, 1, 4) AS year, COUNT(*) AS count FROM answers
+       GROUP BY year ORDER BY year IS NULL, year DESC`,
+    )
+    .all() as { year: string | null; count: number }[];
+}

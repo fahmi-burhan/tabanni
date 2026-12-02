@@ -38,6 +38,13 @@ beforeAll(async () => {
 
   contentDb = openDatabase(":memory:");
   importBook(contentDb, folder);
+  const addAnswer = contentDb.prepare(
+    `INSERT INTO answers (source_url, title, text, search_text, gregorian_date, tabanni_status, fetched_at)
+     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+  );
+  addAnswer.run("https://contoh/1", "جواب سؤال: الربا", "نص عن الربا", "نص عن الربا", "2020-05-01", "undetermined");
+  addAnswer.run("https://contoh/2", "جواب سؤال: الخلافه", "نص عن الخلافه", "نص عن الخلافه", "2021-01-02", "tabanni");
+  addAnswer.run("https://contoh/3", "جواب سؤال: البيع", "نص عن البيع والربا", "نص عن البيع والربا", null, "undetermined");
   accessDb = openAccessDatabase(":memory:");
   const created = createApp({
     contentDb,
@@ -132,6 +139,41 @@ describe("API admin", () => {
 
     expect((await put(2, { text: "x" }, { origin: "https://jahat.example" })).status).toBe(403);
     expect((await put(99, { text: "x" })).status).toBe(404);
+  });
+
+  it("soal-jawab: daftar, filter, baca, dan ubah status massal", async () => {
+    const { cookie } = await login();
+    const get = async (qs: string) => (await fetch(`${base}/admin/api/answers${qs}`, { headers: { cookie } })).json();
+
+    const all = await get("");
+    expect(all.total).toBe(3);
+    expect(all.counts).toEqual({ tabanni: 1, not_tabanni: 0, undetermined: 2 });
+    expect(all.items.map((a: { id: number }) => a.id)).toEqual([2, 1, 3]);
+    expect(all.years).toEqual([
+      { year: "2021", count: 1 },
+      { year: "2020", count: 1 },
+      { year: null, count: 1 },
+    ]);
+
+    expect((await get("?status=undetermined")).total).toBe(2);
+    expect((await get("?year=none")).items.map((a: { id: number }) => a.id)).toEqual([3]);
+    const found = await get(`?q=${encodeURIComponent("الربا")}&status=undetermined`);
+    expect(found.items.map((a: { id: number }) => a.id).sort()).toEqual([1, 3]);
+    expect(found.items[0].snippet).toContain("[");
+    expect((await fetch(`${base}/admin/api/answers?status=x`, { headers: { cookie } })).status).toBe(400);
+
+    const one = await (await fetch(`${base}/admin/api/answers/1`, { headers: { cookie } })).json();
+    expect(one).toMatchObject({ id: 1, text: "نص عن الربا", source_url: "https://contoh/1" });
+    expect((await fetch(`${base}/admin/api/answers/99`, { headers: { cookie } })).status).toBe(404);
+
+    const put = await fetch(`${base}/admin/api/answers/status`, {
+      method: "PUT",
+      headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [1, 3], status: "not_tabanni" }),
+    });
+    expect(await put.json()).toEqual({ changed: 2 });
+    expect((await get("")).counts).toEqual({ tabanni: 1, not_tabanni: 2, undetermined: 0 });
+    expect((await fetch(`${base}/admin/api/answers`)).status).toBe(401);
   });
 
   it("logout menghapus sesi", async () => {

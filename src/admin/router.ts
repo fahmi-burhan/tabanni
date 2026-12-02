@@ -7,6 +7,10 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { z } from "zod";
 import type { DB } from "../db/connection.ts";
 import { checkSession, createSession, deleteSession, LoginLimiter, safeEqual, SESSION_TTL_DAYS, verifyPassword } from "./auth.ts";
+import { getAnswer, setAnswerStatus } from "../answers/query.ts";
+import { TABANNI_STATUSES } from "../importer/book-metadata.ts";
+import { NotFoundError } from "../library/library.ts";
+import { listAnswersForAdmin } from "./answers-service.ts";
 import { AdminNotFound, findPdfByPrinted, getPageForAdmin, listBooksForAdmin, savePage } from "./pages-service.ts";
 
 export interface AdminOptions {
@@ -129,8 +133,43 @@ export function createAdminRouter(opts: AdminOptions): Router {
     res.json(savePage(opts.contentDb, String(req.params.slug), Number(req.params.pdf), body.data));
   });
 
+  // Soal-jawab (tahap 6b).
+  const AnswerQuery = z.object({
+    status: z.enum(TABANNI_STATUSES).optional(),
+    year: z.union([z.literal("none"), z.coerce.number().int().min(1900).max(2200)]).optional(),
+    q: z.string().max(200).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    per_page: z.coerce.number().int().min(1).max(200).optional(),
+  });
+  api.get("/answers", requireAdmin, (req, res) => {
+    const query = AnswerQuery.safeParse(Object.fromEntries(Object.entries(req.query).filter(([, v]) => v !== "")));
+    if (!query.success) {
+      res.status(400).json({ error: "Filter tidak valid." });
+      return;
+    }
+    const { per_page, q, ...rest } = query.data;
+    res.json(listAnswersForAdmin(opts.contentDb, { ...rest, q: q?.trim() || undefined, perPage: per_page }));
+  });
+
+  api.get("/answers/:id", requireAdmin, (req, res) => {
+    res.json(getAnswer(opts.contentDb, Number(req.params.id)));
+  });
+
+  const StatusBody = z.object({
+    ids: z.array(z.number().int().positive()).min(1).max(1000),
+    status: z.enum(TABANNI_STATUSES),
+  });
+  api.put("/answers/status", requireAdmin, (req, res) => {
+    const body = StatusBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Isi permintaan tidak valid." });
+      return;
+    }
+    res.json({ changed: setAnswerStatus(opts.contentDb, body.data.status, body.data.ids) });
+  });
+
   api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof AdminNotFound) {
+    if (err instanceof AdminNotFound || err instanceof NotFoundError) {
       res.status(404).json({ error: err.message });
       return;
     }
