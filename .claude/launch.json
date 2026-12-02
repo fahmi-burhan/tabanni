@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "tabanni", "runtimeExecutable": "npm", "runtimeArgs": ["start"], "port": 3420 }
+  ]
+}

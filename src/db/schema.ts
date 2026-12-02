@@ -61,6 +61,16 @@ CREATE TABLE IF NOT EXISTS pages (
 );
 CREATE INDEX IF NOT EXISTS pages_printed_idx ON pages(edition_id, printed_page);
 
+-- Riwayat isi halaman sebelum diubah dari panel admin (untuk membatalkan koreksi).
+CREATE TABLE IF NOT EXISTS page_revisions (
+  id            INTEGER PRIMARY KEY,
+  page_id       INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  text          TEXT NOT NULL,
+  review_status TEXT NOT NULL,
+  saved_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS page_revisions_page_idx ON page_revisions(page_id, saved_at);
+
 CREATE TABLE IF NOT EXISTS chapters (
   id         INTEGER PRIMARY KEY,
   edition_id INTEGER NOT NULL REFERENCES editions(id) ON DELETE CASCADE,

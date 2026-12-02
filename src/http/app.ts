@@ -8,12 +8,15 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { callsToday, logCall, verifyToken, type AccessToken } from "../access/access.ts";
+import { createAdminRouter, type AdminOptions } from "../admin/router.ts";
 import type { DB } from "../db/connection.ts";
 import { createServer, VERSION, type ToolGuard } from "../mcp/server.ts";
 
 export interface AppOptions {
   contentDb: DB;
   accessDb: DB;
+  /** Panel admin di /admin; tidak dipasang bila tidak diberikan. */
+  admin?: Omit<AdminOptions, "contentDb" | "accessDb">;
 }
 
 type AuthedRequest = Request & { auth?: { token: string; clientId: string; scopes: string[]; extra: { tokenId: number } } };
@@ -33,7 +36,7 @@ function guardFor(accessDb: DB, owner: AccessToken): ToolGuard {
   };
 }
 
-export function createApp({ contentDb, accessDb }: AppOptions) {
+export function createApp({ contentDb, accessDb, admin }: AppOptions) {
   const handler = createMcpHandler((ctx) => {
     const tokenId = (ctx.authInfo?.extra as { tokenId?: number } | undefined)?.tokenId;
     const owner = tokenId === undefined ? null : (accessDb.prepare(
@@ -82,6 +85,8 @@ export function createApp({ contentDb, accessDb }: AppOptions) {
 
   app.all("/mcp/:token", authenticate, serve);
   app.all("/mcp", authenticate, serve);
+
+  if (admin) app.use("/admin", createAdminRouter({ ...admin, contentDb, accessDb }));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Tidak ditemukan." });

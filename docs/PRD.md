@@ -146,7 +146,8 @@ Implementasi (fase 5):
 - Token, kuota, dan log disimpan di database terpisah `access.db` (tabel `access_tokens`, `access_logs`). Database konten tetap hanya-baca dan boleh diganti saat sinkronisasi.
 - Token berbentuk `tbn_…`. Yang disimpan hanya hash SHA-256-nya. Kuota dihitung per hari UTC, dari jumlah panggilan alat.
 - Kelola token: `npm run token -- create "Nama" [--quota n] | list | revoke <id> | quota <id> <n>`.
-- Kirim data ke VPS: `npm run sync:data` (database konten + gambar + PDF, lalu `pm2 reload`). Tujuan dan target SSH diambil dari `.env`.
+- Kirim data ke VPS: `npm run sync:data`. Sejak fase 6, yang dikirim hanya file kitab (`book.json`, `pages/`, `images/`) dan PDF, lalu kitab **baru** diimpor di VPS (`import --all --skip-existing`). Database VPS tidak pernah ditimpa. Target SSH diambil dari `.env`.
+- Panel admin (fase 6a): `/admin`, dengan login satu akun (`npm run admin:password -- --write` mengisi `ADMIN_PASSWORD_HASH` di `.env`). Layar koreksi menampilkan gambar dan teks berdampingan, simpan otomatis, Ctrl+S, Ctrl+Enter (tandai dan lanjut), tombol penanda, mode gelap, dan sidebar yang bisa diperkecil. Versi teks sebelum diubah disimpan di `page_revisions`. Frontend: `admin/` (Vue + Vite + Tailwind + daisyUI), dibangun ke `dist/admin` dengan `npm run build`.
 
 ## 9. Panel admin
 

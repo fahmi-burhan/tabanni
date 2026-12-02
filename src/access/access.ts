@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import Database from "better-sqlite3";
+import { SESSION_SCHEMA } from "../admin/auth.ts";
 import type { DB } from "../db/connection.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..", "..");
@@ -45,6 +46,7 @@ export function openAccessDatabase(path = accessDatabasePath()): DB {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(ACCESS_SCHEMA);
+  db.exec(SESSION_SCHEMA);
   return db;
 }
 

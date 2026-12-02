@@ -14,7 +14,10 @@
     "import:answers": "node src/cli/import-answers.ts",
     "answer-status": "node src/cli/answer-status.ts",
     "mcp": "node src/mcp/stdio.ts",
-    "start": "node src/http/server.ts",
+    "start": "node --env-file-if-exists=.env src/http/server.ts",
+    "build": "vite build --config admin/vite.config.ts",
+    "dev:admin": "vite --config admin/vite.config.ts",
+    "admin:password": "node src/cli/admin-password.ts",
     "token": "node --env-file-if-exists=.env src/cli/token.ts",
     "sync:data": "node --env-file-if-exists=.env src/cli/sync-data.ts",
     "test:mcp": "node src/cli/test-mcp.ts",
@@ -36,10 +39,18 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "daisyui": "^5.8.3",
+    "lucide-vue-next": "^1.0.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.46",
+    "vue-router": "^5.6.0"
   }
 }
