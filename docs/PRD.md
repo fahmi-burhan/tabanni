@@ -1,6 +1,6 @@
 # PRD — tabanni (server MCP kitab)
 
-> Status: **v1, disetujui pemilik** (2026-12-02). Format transkripsi (§5.1) akan disempurnakan setelah uji fase 1.
+> Status: **v1, disetujui pemilik** (2026-12-02). Format transkripsi (§5.1) difinalkan setelah uji fase 1.
 
 ## 1. Ringkasan
 tabanni adalah server MCP yang memberi akses ke 20+ kitab Arab satu aliran dan ke arsip soal-jawab di situs resmi. Klien AI yang dipakai orang (Claude, ChatGPT, Gemini, dan nanti aplikasi pihak ketiga) memanggil server ini untuk mencari teks, membuka halaman, dan mengambil rujukan lengkap (kitab, halaman). Penalaran dan jawaban dikerjakan oleh AI di sisi klien, bukan oleh server.
@@ -57,15 +57,25 @@ Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
 
 Setiap halaman punya status `belum_dikoreksi` atau `sudah_dikoreksi`, dan status ini ikut dikirim di keluaran MCP.
 
-### 5.1 Format file transkripsi (disetujui; detailnya disempurnakan setelah uji fase 1)
-- Satu file per halaman: `data/kitab/<slug>/halaman/0002.md`.
-- Bagian atas file berisi `halaman_pdf`, `halaman_cetak`, dan `status`.
-- Penanda isi:
-  - Judul atau subjudul memakai `#` / `##`. Dari sini daftar isi dibuat.
-  - Ayat dibiarkan di dalam ﴿﴾, dan nama surah/nomor ayat dicatat kalau tercetak.
-  - Hadis dibiarkan di dalam «».
-  - Catatan kaki ditulis sebagai `[^1]`.
-- Harakat ditulis sesuai yang tercetak. Kashida tidak ikut ditulis.
+### 5.1 Format file transkripsi (final, diuji pada 4 halaman Democratya)
+- Satu file per halaman: `data/kitab/<slug>/halaman/0002.md`. Nomor file = urutan halaman PDF.
+- Bagian atas file berisi:
+  - `halaman_pdf`;
+  - `halaman_cetak` (`null` kalau tidak tercetak, misalnya sampul);
+  - `status` (`belum_dikoreksi` / `sudah_dikoreksi`);
+  - `metode` (misalnya `transkripsi_claude`).
+- Isi ditulis **persis seperti cetakan**, termasuk ejaan dan harakat yang tidak lazim. Kesalahan cetak tidak diperbaiki.
+- Kashida tidak ditulis. Nomor halaman yang tercetak juga tidak ditulis di isi, hanya di bagian atas.
+- Satu paragraf cetak = satu baris. Antarparagraf dipisah satu baris kosong.
+- Penanda:
+  - Judul/subjudul memakai `#` / `##`. Dari sini daftar isi dibuat.
+  - Ayat tetap di dalam ﴿﴾. Pemisah antar-ayat (ornamen) ditulis `۞`. Keterangan surah yang tercetak ditulis sebagai baris tersendiri.
+  - Hadis tetap di dalam «».
+  - Kalimat tebal yang bukan ayat atau hadis ditulis `**...**`.
+  - Garis panjang yang berfungsi sebagai tanda kurung ditulis `—`.
+  - Tanda ● di awal paragraf dipertahankan.
+  - Catatan kaki ditulis `[^1]`.
+  - Angka mengikuti cetakan (angka Arab ١٢٣).
 
 ### 5.2 Normalisasi untuk pencarian
 Teks tampilan tetap asli. Versi pencarian dibuat terpisah:
