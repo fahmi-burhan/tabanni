@@ -60,7 +60,7 @@ async function logout() {
     </nav>
 
     <aside
-      class="hidden shrink-0 flex-col gap-5 bg-neutral px-3 py-4 text-neutral-content md:sticky md:top-0 md:flex md:h-screen"
+      class="hidden shrink-0 flex-col gap-5 bg-neutral px-3 py-4 text-neutral-content md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto"
       :class="collapsed ? 'md:w-[76px]' : 'md:w-[260px]'"
       aria-label="Navigasi samping"
     >
