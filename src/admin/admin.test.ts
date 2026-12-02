@@ -218,6 +218,64 @@ describe("API admin", () => {
     expect((await fetch(`${base}/admin/api/tokens`)).status).toBe(401);
   });
 
+  it("kitab, kategori, dan edisi", async () => {
+    const { cookie } = await login();
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`${base}/admin/api${path}`, {
+        method,
+        headers: { cookie, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: res.status, data: await res.json() };
+    };
+
+    const c1 = await call("POST", "/categories", { name: "economy", description: "اقتصاد" });
+    expect(c1.status).toBe(201);
+    expect((await call("POST", "/categories", { name: "economy" })).status).toBe(409);
+    const c2 = await call("POST", "/categories", { name: "education" });
+
+    const detail = await call("GET", "/books/uji");
+    expect(detail.data).toMatchObject({ slug: "uji", type: "kitab", title: "كتاب", category_ids: [] });
+    expect(detail.data.editions).toHaveLength(1);
+    expect(detail.data.editions[0]).toMatchObject({ name: "pdf", is_active: 1, page_count: 3 });
+
+    const update = {
+      type: "nashrah",
+      tabanni_status: "not_tabanni",
+      title: "كتاب جديد",
+      alt_title: "  ",
+      author: "مؤلف",
+      description: "وصف",
+      category_ids: [c1.data.id, c2.data.id, 9999],
+    };
+    const saved = await call("PUT", "/books/uji", update);
+    expect(saved.data).toMatchObject({ type: "nashrah", tabanni_status: "not_tabanni", alt_title: null, author: "مؤلف" });
+    expect(saved.data.category_ids).toEqual([c1.data.id, c2.data.id]);
+    expect((await call("PUT", "/books/uji", { ...update, title: "" })).status).toBe(400);
+    expect((await call("PUT", "/books/tidak-ada", update)).status).toBe(404);
+
+    const books = await call("GET", "/books");
+    expect(books.data[0]).toMatchObject({ title: "كتاب جديد", categories: ["economy", "education"] });
+    expect((await call("GET", "/categories")).data.find((c: { name: string }) => c.name === "economy").book_count).toBe(1);
+
+    expect((await call("PUT", `/categories/${c1.data.id}`, { name: "economics", description: "" })).status).toBe(200);
+    expect((await call("DELETE", `/categories/${c2.data.id}`)).status).toBe(200);
+    expect((await call("GET", "/books/uji")).data.category_ids).toEqual([c1.data.id]);
+
+    const ed = detail.data.editions[0].id;
+    const edSaved = await call("PUT", `/editions/${ed}`, { name: "طبعة ٢٠٢٢", publisher: "دار الأمة", year: "2022" });
+    expect(edSaved.data.editions[0]).toMatchObject({ name: "طبعة ٢٠٢٢", publisher: "دار الأمة", year: "2022" });
+    contentDb.prepare("INSERT INTO editions (book_id, name) VALUES (?, 'lama')").run(detail.data.id);
+    const lama = (contentDb.prepare("SELECT id FROM editions WHERE name = 'lama'").get() as { id: number }).id;
+    const act = await call("POST", `/editions/${lama}/activate`);
+    expect(act.data.editions.map((e: { name: string; is_active: number }) => [e.name, e.is_active])).toEqual([
+      ["lama", 1],
+      ["طبعة ٢٠٢٢", 0],
+    ]);
+    await call("POST", `/editions/${ed}/activate`);
+    expect((await call("GET", "/books")).data[0].page_count).toBe(3);
+  });
+
   it("logout menghapus sesi", async () => {
     const { cookie } = await login();
     await fetch(`${base}/admin/api/logout`, { method: "POST", headers: { cookie } });

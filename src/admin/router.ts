@@ -9,9 +9,19 @@ import type { DB } from "../db/connection.ts";
 import { checkSession, createSession, deleteSession, LoginLimiter, safeEqual, SESSION_TTL_DAYS, verifyPassword } from "./auth.ts";
 import { createToken, DEFAULT_DAILY_QUOTA, listLogs, listTokens, revokeToken, rotateToken, setQuota } from "../access/access.ts";
 import { getAnswer, setAnswerStatus } from "../answers/query.ts";
-import { TABANNI_STATUSES } from "../importer/book-metadata.ts";
+import { BOOK_TYPES, TABANNI_STATUSES } from "../importer/book-metadata.ts";
 import { NotFoundError } from "../library/library.ts";
 import { listAnswersForAdmin } from "./answers-service.ts";
+import {
+  activateEdition,
+  AdminConflict,
+  deleteCategory,
+  getBookDetail,
+  listCategoriesForAdmin,
+  saveCategory,
+  updateBook,
+  updateEdition,
+} from "./catalog-service.ts";
 import { AdminNotFound, findPdfByPrinted, getPageForAdmin, listBooksForAdmin, savePage } from "./pages-service.ts";
 
 export interface AdminOptions {
@@ -136,6 +146,65 @@ export function createAdminRouter(opts: AdminOptions): Router {
     res.json(savePage(opts.contentDb, String(req.params.slug), Number(req.params.pdf), body.data));
   });
 
+  // Kitab, kategori, edisi (tahap 6b).
+  const text = (max: number) => z.string().trim().max(max);
+  const optionalText = (max: number) =>
+    z
+      .string()
+      .trim()
+      .max(max)
+      .nullable()
+      .transform((v) => (v ? v : null));
+  const invalid = (res: Response, message = "Isi permintaan tidak valid.") => res.status(400).json({ error: message });
+
+  api.get("/books/:slug", requireAdmin, (req, res) => {
+    res.json(getBookDetail(opts.contentDb, String(req.params.slug)));
+  });
+
+  const BookBody = z.object({
+    type: z.enum(BOOK_TYPES),
+    tabanni_status: z.enum(TABANNI_STATUSES),
+    title: text(500).min(1),
+    alt_title: optionalText(500),
+    author: optionalText(200),
+    description: text(5000),
+    category_ids: z.array(z.number().int().positive()).max(100),
+  });
+  api.put("/books/:slug", requireAdmin, (req, res) => {
+    const body = BookBody.safeParse(req.body);
+    if (!body.success) return void invalid(res, "Judul Arab wajib diisi; periksa kembali isian lainnya.");
+    res.json(updateBook(opts.contentDb, String(req.params.slug), body.data));
+  });
+
+  const CategoryBody = z.object({ name: text(100).min(1), description: text(1000).default("") });
+  api.get("/categories", requireAdmin, (_req, res) => {
+    res.json(listCategoriesForAdmin(opts.contentDb));
+  });
+  api.post("/categories", requireAdmin, (req, res) => {
+    const body = CategoryBody.safeParse(req.body);
+    if (!body.success) return void invalid(res, "Nama kategori wajib diisi (maks. 100 karakter).");
+    res.status(201).json({ id: saveCategory(opts.contentDb, null, body.data) });
+  });
+  api.put("/categories/:id", requireAdmin, (req, res) => {
+    const body = CategoryBody.safeParse(req.body);
+    if (!body.success) return void invalid(res, "Nama kategori wajib diisi (maks. 100 karakter).");
+    res.json({ id: saveCategory(opts.contentDb, Number(req.params.id), body.data) });
+  });
+  api.delete("/categories/:id", requireAdmin, (req, res) => {
+    deleteCategory(opts.contentDb, Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  const EditionBody = z.object({ name: text(200).min(1), publisher: optionalText(200), year: optionalText(20) });
+  api.put("/editions/:id", requireAdmin, (req, res) => {
+    const body = EditionBody.safeParse(req.body);
+    if (!body.success) return void invalid(res, "Nama edisi wajib diisi.");
+    res.json(updateEdition(opts.contentDb, Number(req.params.id), body.data));
+  });
+  api.post("/editions/:id/activate", requireAdmin, (req, res) => {
+    res.json(activateEdition(opts.contentDb, Number(req.params.id)));
+  });
+
   // Soal-jawab (tahap 6b).
   const AnswerQuery = z.object({
     status: z.enum(TABANNI_STATUSES).optional(),
@@ -241,6 +310,10 @@ export function createAdminRouter(opts: AdminOptions): Router {
   api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AdminNotFound || err instanceof NotFoundError) {
       res.status(404).json({ error: err.message });
+      return;
+    }
+    if (err instanceof AdminConflict) {
+      res.status(409).json({ error: err.message });
       return;
     }
     console.error("Admin API error:", (err as Error).message);

@@ -3,7 +3,8 @@ import { api, setUnauthorizedHandler } from "./api";
 import AccessView from "./views/AccessView.vue";
 import AnswersView from "./views/AnswersView.vue";
 import BooksView from "./views/BooksView.vue";
-import ComingSoonView from "./views/ComingSoonView.vue";
+import BookEditView from "./views/BookEditView.vue";
+import CatalogView from "./views/CatalogView.vue";
 import CorrectionView from "./views/CorrectionView.vue";
 import LoginView from "./views/LoginView.vue";
 
@@ -20,7 +21,14 @@ export const router = createRouter({
       props: (route) => ({ slug: String(route.params.slug), pdf: Number(route.params.pdf) }),
       meta: { title: "Koreksi halaman" },
     },
-    { path: "/kitab", component: ComingSoonView, meta: { title: "Kitab", section: "Kelola kitab, kategori, dan edisi" } },
+    { path: "/kitab", name: "catalog", component: CatalogView, meta: { title: "Kitab" } },
+    {
+      path: "/kitab/:slug",
+      name: "book-edit",
+      component: BookEditView,
+      props: (route) => ({ slug: String(route.params.slug) }),
+      meta: { title: "Ubah kitab" },
+    },
     { path: "/soal-jawab", name: "answers", component: AnswersView, meta: { title: "Soal-jawab" } },
     { path: "/akses", name: "access", component: AccessView, meta: { title: "Akses & token" } },
     { path: "/:rest(.*)*", redirect: "/koreksi" },

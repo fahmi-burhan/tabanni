@@ -15,19 +15,24 @@ export interface AdminBook {
   page_count: number;
   reviewed_count: number;
   first_unreviewed_pdf: number | null;
+  author: string | null;
+  categories: string[];
 }
 
 export function listBooksForAdmin(db: DB): AdminBook[] {
-  return db
+  const rows = db
     .prepare(
-      `SELECT b.slug, b.title, b.alt_title, b.type, b.tabanni_status, e.name AS edition,
+      `SELECT b.slug, b.title, b.alt_title, b.type, b.tabanni_status, e.name AS edition, b.author,
+              (SELECT json_group_array(c.name) FROM book_categories bc JOIN categories c ON c.id = bc.category_id
+               WHERE bc.book_id = b.id) AS categories,
               (SELECT COUNT(*) FROM pages p WHERE p.edition_id = e.id) AS page_count,
               (SELECT COUNT(*) FROM pages p WHERE p.edition_id = e.id AND p.review_status = 'reviewed') AS reviewed_count,
               (SELECT MIN(pdf_page) FROM pages p WHERE p.edition_id = e.id AND p.review_status = 'unreviewed') AS first_unreviewed_pdf
        FROM books b JOIN editions e ON e.book_id = b.id AND e.is_active = 1
        ORDER BY b.title`,
     )
-    .all() as AdminBook[];
+    .all() as (Omit<AdminBook, "categories"> & { categories: string })[];
+  return rows.map((r) => ({ ...r, categories: (JSON.parse(r.categories) as string[]).sort() }));
 }
 
 interface Edition {

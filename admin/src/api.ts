@@ -39,6 +39,45 @@ export interface Book {
   page_count: number;
   reviewed_count: number;
   first_unreviewed_pdf: number | null;
+  author: string | null;
+  categories: string[];
+}
+
+export type BookType = "kitab" | "nashrah";
+
+export interface Category {
+  id: number;
+  name: string;
+  description: string;
+  book_count: number;
+}
+
+export interface Edition {
+  id: number;
+  name: string;
+  publisher: string | null;
+  year: string | null;
+  pdf_file: string | null;
+  is_active: number;
+  page_count: number;
+  reviewed_count: number;
+}
+
+export interface BookFields {
+  type: BookType;
+  tabanni_status: TabanniStatus;
+  title: string;
+  alt_title: string | null;
+  author: string | null;
+  description: string;
+  category_ids: number[];
+}
+
+export interface BookDetail extends BookFields {
+  id: number;
+  slug: string;
+  updated_at: string;
+  editions: Edition[];
 }
 
 export interface Page {
@@ -138,6 +177,16 @@ export const api = {
     request<{ pdf_page: number }>("GET", `/books/${slug}/find?printed=${encodeURIComponent(printed)}`),
   savePage: (slug: string, pdf: number, text: string, review_status?: "reviewed" | "unreviewed") =>
     request<Page>("PUT", `/books/${slug}/pages/${pdf}`, { text, review_status }),
+  book: (slug: string) => request<BookDetail>("GET", `/books/${slug}`),
+  updateBook: (slug: string, data: BookFields) => request<BookDetail>("PUT", `/books/${slug}`, data),
+  categories: () => request<Category[]>("GET", "/categories"),
+  createCategory: (name: string, description: string) => request<{ id: number }>("POST", "/categories", { name, description }),
+  updateCategory: (id: number, name: string, description: string) =>
+    request<{ id: number }>("PUT", `/categories/${id}`, { name, description }),
+  deleteCategory: (id: number) => request<{ ok: true }>("DELETE", `/categories/${id}`),
+  updateEdition: (id: number, data: { name: string; publisher: string | null; year: string | null }) =>
+    request<BookDetail>("PUT", `/editions/${id}`, data),
+  activateEdition: (id: number) => request<BookDetail>("POST", `/editions/${id}/activate`),
   tokens: () => request<{ tokens: TokenSummary[]; base_url: string; default_quota: number }>("GET", "/tokens"),
   createToken: (name: string, daily_quota: number) => request<IssuedToken>("POST", "/tokens", { name, daily_quota }),
   rotateToken: (id: number) => request<IssuedToken>("POST", `/tokens/${id}/rotate`),
