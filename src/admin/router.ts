@@ -22,7 +22,7 @@ import {
   updateBook,
   updateEdition,
 } from "./catalog-service.ts";
-import { AdminNotFound, findPdfByPrinted, getPageForAdmin, listBooksForAdmin, savePage } from "./pages-service.ts";
+import { AdminNotFound, findPdfByPrinted, getPageForAdmin, listBooksForAdmin, listPagesForAdmin, savePage } from "./pages-service.ts";
 
 export interface AdminOptions {
   contentDb: DB;
@@ -127,6 +127,10 @@ export function createAdminRouter(opts: AdminOptions): Router {
       return;
     }
     res.json({ pdf_page: pdf });
+  });
+
+  api.get("/books/:slug/pages", requireAdmin, (req, res) => {
+    res.json(listPagesForAdmin(opts.contentDb, String(req.params.slug)));
   });
 
   api.get("/books/:slug/pages/:pdf", requireAdmin, (req, res) => {

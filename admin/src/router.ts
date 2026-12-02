@@ -7,6 +7,7 @@ import BookEditView from "./views/BookEditView.vue";
 import CatalogView from "./views/CatalogView.vue";
 import CorrectionView from "./views/CorrectionView.vue";
 import LoginView from "./views/LoginView.vue";
+import PageListView from "./views/PageListView.vue";
 
 export const router = createRouter({
   history: createWebHistory("/admin/"),
@@ -14,6 +15,13 @@ export const router = createRouter({
     { path: "/masuk", name: "login", component: LoginView, meta: { public: true, title: "Masuk" } },
     { path: "/", redirect: "/koreksi" },
     { path: "/koreksi", name: "books", component: BooksView, meta: { title: "Koreksi" } },
+    {
+      path: "/koreksi/:slug",
+      name: "pages",
+      component: PageListView,
+      props: (route) => ({ slug: String(route.params.slug) }),
+      meta: { title: "Daftar halaman" },
+    },
     {
       path: "/koreksi/:slug/:pdf(\\d+)",
       name: "correction",

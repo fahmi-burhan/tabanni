@@ -167,11 +167,28 @@ export interface AccessLog {
   created_at: string;
 }
 
+export interface PageListItem {
+  pdf_page: number;
+  printed_page: string | null;
+  review_status: "reviewed" | "unreviewed";
+  reviewed_at: string | null;
+  chapter: string | null;
+  preview: string;
+}
+
+export interface PageList {
+  book: { slug: string; title: string; alt_title: string | null };
+  page_count: number;
+  reviewed_count: number;
+  pages: PageListItem[];
+}
+
 export const api = {
   me: () => request<{ username: string }>("GET", "/me"),
   login: (username: string, password: string) => request<{ ok: true }>("POST", "/login", { username, password }),
   logout: () => request<{ ok: true }>("POST", "/logout"),
   books: () => request<Book[]>("GET", "/books"),
+  pages: (slug: string) => request<PageList>("GET", `/books/${slug}/pages`),
   page: (slug: string, pdf: number) => request<Page>("GET", `/books/${slug}/pages/${pdf}`),
   findPrinted: (slug: string, printed: string) =>
     request<{ pdf_page: number }>("GET", `/books/${slug}/find?printed=${encodeURIComponent(printed)}`),

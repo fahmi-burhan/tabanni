@@ -105,6 +105,39 @@ export function getPageForAdmin(db: DB, slug: string, pdfPage: number): AdminPag
   };
 }
 
+export interface PageListItem {
+  pdf_page: number;
+  printed_page: string | null;
+  review_status: "reviewed" | "unreviewed";
+  reviewed_at: string | null;
+  /** Judul bab pertama yang dimulai di halaman ini, bila ada. */
+  chapter: string | null;
+  /** Awal teks halaman (tanpa penanda judul/tebal) untuk mengenali halaman. */
+  preview: string;
+}
+
+/** Semua halaman edisi aktif sebuah kitab, untuk daftar halaman di panel (PRD §9). */
+export function listPagesForAdmin(db: DB, slug: string) {
+  const ed = editionOf(db, slug);
+  const rows = db
+    .prepare(
+      `SELECT p.pdf_page, p.printed_page, p.review_status, p.reviewed_at, p.text,
+              (SELECT c.title FROM chapters c WHERE c.page_id = p.id ORDER BY c.position LIMIT 1) AS chapter
+       FROM pages p WHERE p.edition_id = ? ORDER BY p.pdf_page`,
+    )
+    .all(ed.edition_id) as (Omit<PageListItem, "preview"> & { text: string })[];
+  const pages: PageListItem[] = rows.map(({ text, ...r }) => ({
+    ...r,
+    preview: plainText(text).replace(/\s+/g, " ").trim().slice(0, 120),
+  }));
+  return {
+    book: { slug: ed.slug, title: ed.title, alt_title: ed.alt_title },
+    page_count: pages.length,
+    reviewed_count: pages.filter((p) => p.review_status === "reviewed").length,
+    pages,
+  };
+}
+
 /** Mencari halaman PDF dari nomor halaman cetak (untuk kolom lompat). */
 export function findPdfByPrinted(db: DB, slug: string, printed: string): number | null {
   const ed = editionOf(db, slug);

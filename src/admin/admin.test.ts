@@ -138,6 +138,12 @@ describe("API admin", () => {
     expect(reviewed.reviewed_at).not.toBeNull();
     expect(reviewed.reviewed_count).toBe(1);
 
+    const list = await (await fetch(`${base}/admin/api/books/uji/pages`, { headers: { cookie } })).json();
+    expect(list).toMatchObject({ page_count: 3, reviewed_count: 1 });
+    expect(list.pages[0]).toMatchObject({ pdf_page: 1, printed_page: null, chapter: "عنوان", preview: "عنوان" });
+    expect(list.pages[1]).toMatchObject({ pdf_page: 2, review_status: "reviewed", chapter: "باب جديد", preview: "باب جديد نص مصحح عن الشورى" });
+    expect((await fetch(`${base}/admin/api/books/tidak-ada/pages`, { headers: { cookie } })).status).toBe(404);
+
     expect((await put(2, { text: "x" }, { origin: "https://jahat.example" })).status).toBe(403);
     expect((await put(99, { text: "x" })).status).toBe(404);
   });

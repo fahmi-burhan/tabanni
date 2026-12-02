@@ -219,7 +219,8 @@ onBeforeRouteLeave(async () => {
       >
         <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5">
           <div class="text-muted text-sm">
-            <RouterLink to="/koreksi" class="text-muted">Kitab</RouterLink> / {{ page.book.alt_title ?? page.book.slug }}
+            <RouterLink to="/koreksi" class="text-muted">Kitab</RouterLink> /
+            <RouterLink :to="`/koreksi/${slug}`" class="text-muted" title="Daftar halaman">{{ page.book.alt_title ?? page.book.slug }}</RouterLink>
           </div>
           <div dir="rtl" lang="ar" class="font-arabic text-right text-[22px] font-semibold">{{ page.book.title }}</div>
         </div>

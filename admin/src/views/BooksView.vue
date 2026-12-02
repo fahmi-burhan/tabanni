@@ -54,12 +54,17 @@ const statusLabel: Record<string, string> = { tabanni: "tabanni", not_tabanni: "
           </div>
           <span class="text-muted whitespace-nowrap text-sm">{{ b.reviewed_count }} / {{ b.page_count }} dikoreksi</span>
         </div>
-        <RouterLink
-          :to="`/koreksi/${b.slug}/${continuePdf(b)}`"
-          class="btn btn-primary min-h-11 self-start no-underline"
-        >
-          {{ b.first_unreviewed_pdf === null ? "Tinjau ulang" : "Lanjut koreksi" }}
-        </RouterLink>
+        <div class="flex flex-wrap gap-2">
+          <RouterLink :to="`/koreksi/${b.slug}/${continuePdf(b)}`" class="btn btn-primary min-h-11 no-underline max-sm:flex-1">
+            {{ b.first_unreviewed_pdf === null ? "Tinjau ulang" : "Lanjut koreksi" }}
+          </RouterLink>
+          <RouterLink
+            :to="`/koreksi/${b.slug}`"
+            class="btn min-h-11 border-base-300 bg-base-100 text-primary no-underline hover:bg-base-200 max-sm:flex-1"
+          >
+            Daftar halaman
+          </RouterLink>
+        </div>
       </li>
     </ul>
   </main>
