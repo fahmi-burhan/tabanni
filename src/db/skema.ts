@@ -67,11 +67,13 @@ CREATE TABLE IF NOT EXISTS bab (
 );
 
 -- Indeks pencarian kata kunci atas teks yang sudah dinormalisasi.
+-- Tokenizer trigram mencocokkan potongan kata, sehingga "الديمقراطيه" juga
+-- menemukan "والديمقراطيه", "بالديمقراطيه", dst. (imbuhan Arab menempel pada kata).
 CREATE VIRTUAL TABLE IF NOT EXISTS halaman_fts USING fts5(
   teks_normal,
   content = 'halaman',
   content_rowid = 'id',
-  tokenize = 'unicode61 remove_diacritics 0'
+  tokenize = 'trigram'
 );
 
 CREATE TRIGGER IF NOT EXISTS halaman_fts_tambah AFTER INSERT ON halaman BEGIN
