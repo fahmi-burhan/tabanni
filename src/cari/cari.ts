@@ -2,18 +2,23 @@ import type { DB } from "../db/koneksi.ts";
 import { normalisasi } from "../teks/normalisasi.ts";
 
 export type StatusTabanni = "tabanni" | "bukan_tabanni" | "belum_ditentukan";
+export type Jenis = "buku" | "nasyrah";
+
+export const SEMUA_STATUS: StatusTabanni[] = ["tabanni", "bukan_tabanni", "belum_ditentukan"];
 
 export interface OpsiCari {
   /** Bawaan: hanya sumber berstatus tabanni (PRD §4.0). */
   statusTabanni?: StatusTabanni[];
   kitabSlug?: string;
+  kategori?: string;
+  jenis?: Jenis;
   batas?: number;
 }
 
 export interface HasilCari {
   kitab: string;
   judul: string;
-  jenis: string;
+  jenis: Jenis;
   statusTabanni: StatusTabanni;
   halamanPdf: number;
   halamanCetak: string | null;
@@ -35,16 +40,31 @@ export function susunKueri(kataKunci: string): string | null {
   return kata.map((k) => `"${k}"`).join(" ");
 }
 
+/** Potongan WHERE untuk filter kitab yang dipakai bersama oleh pencarian. */
+export function filterKitab(opsi: OpsiCari): { sql: string; parameter: unknown[] } {
+  const status = opsi.statusTabanni && opsi.statusTabanni.length > 0 ? opsi.statusTabanni : ["tabanni"];
+  let sql = `k.status_tabanni IN (${status.map(() => "?").join(", ")})`;
+  const parameter: unknown[] = [...status];
+  if (opsi.kitabSlug) {
+    sql += " AND k.slug = ?";
+    parameter.push(opsi.kitabSlug);
+  }
+  if (opsi.jenis) {
+    sql += " AND k.jenis = ?";
+    parameter.push(opsi.jenis);
+  }
+  if (opsi.kategori) {
+    sql += ` AND EXISTS (SELECT 1 FROM kitab_kategori kk JOIN kategori kt ON kt.id = kk.kategori_id
+                         WHERE kk.kitab_id = k.id AND kt.nama = ?)`;
+    parameter.push(opsi.kategori);
+  }
+  return { sql, parameter };
+}
+
 export function cari(db: DB, kataKunci: string, opsi: OpsiCari = {}): HasilCari[] {
   const kueri = susunKueri(kataKunci);
   if (!kueri) return [];
-
-  const status = opsi.statusTabanni ?? ["tabanni"];
-  const tandaStatus = status.map(() => "?").join(", ");
-  const filterKitab = opsi.kitabSlug ? "AND k.slug = ?" : "";
-  const parameter: unknown[] = [kueri, ...status];
-  if (opsi.kitabSlug) parameter.push(opsi.kitabSlug);
-  parameter.push(opsi.batas ?? 10);
+  const filter = filterKitab(opsi);
 
   return db
     .prepare(
@@ -56,11 +76,9 @@ export function cari(db: DB, kataKunci: string, opsi: OpsiCari = {}): HasilCari[
        JOIN halaman h ON h.id = halaman_fts.rowid
        JOIN edisi e ON e.id = h.edisi_id AND e.aktif = 1
        JOIN kitab k ON k.id = e.kitab_id
-       WHERE halaman_fts MATCH ?
-         AND k.status_tabanni IN (${tandaStatus})
-         ${filterKitab}
+       WHERE halaman_fts MATCH ? AND ${filter.sql}
        ORDER BY bm25(halaman_fts)
        LIMIT ?`,
     )
-    .all(...parameter) as HasilCari[];
+    .all(kueri, ...filter.parameter, opsi.batas ?? 10) as HasilCari[];
 }

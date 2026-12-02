@@ -105,7 +105,7 @@ Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sis
 | `daftar_isi` | kitab | daftar bab beserta halaman cetak |
 | `cari` | kata kunci **bahasa Arab**, kategori/kitab/jenis/status tabanni (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
 | `buka_halaman` | kitab, halaman cetak | teks satu halaman penuh + rujukan + status tabanni + status koreksi |
-| `cari_ayat` | potongan ayat atau nama surah:ayat | tempat ayat itu dikutip di kitab |
+| `cari_ayat` | potongan lafaz ayat (nama surah:ayat menyusul) | tempat ayat itu dikutip di kitab |
 | `cari_soal_jawab` | kata kunci Arab, rentang tahun, status tabanni (opsional) | judul, tanggal, status tabanni, potongan teks, URL |
 | `buka_soal_jawab` | id | teks utuh + tanggal + status tabanni + URL sumber |
 
