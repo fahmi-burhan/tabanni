@@ -1,0 +1,184 @@
+# PRD — tabanni (server MCP kitab)
+
+> Status: **v1, disetujui pemilik** (2026-12-02). Format transkripsi (§5.1) akan disempurnakan setelah uji fase 1.
+
+## 1. Ringkasan
+tabanni adalah server MCP yang memberi akses ke 20+ kitab Arab satu aliran dan ke arsip soal-jawab di situs resmi. Klien AI yang dipakai orang (Claude, ChatGPT, Gemini, dan nanti aplikasi pihak ketiga) memanggil server ini untuk mencari teks, membuka halaman, dan mengambil rujukan lengkap (kitab, halaman). Penalaran dan jawaban dikerjakan oleh AI di sisi klien, bukan oleh server.
+
+Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
+
+## 2. Tujuan versi 1
+- Beberapa penguji bisa memakai tabanni dari Claude Desktop/claude.ai, ChatGPT, dan Gemini, masing-masing dengan akses pribadi yang bisa dicabut.
+- Setiap teks yang dikeluarkan selalu membawa rujukan: judul kitab, nomor halaman cetak, dan status koreksi.
+- Admin bisa mengoreksi teks halaman sambil melihat gambar aslinya, serta mengelola kategori, kitab, edisi, dan akses.
+
+### Bukan bagian versi 1
+- Kerangka berpikir per bidang (ditunda ke fase akhir).
+- Pencarian makna/embedding (fase terpisah setelah pencarian kata kunci berjalan).
+- OAuth, langganan, pembayaran.
+- Berita atau fakta baru.
+- Server yang menjawab sendiri memakai LLM.
+
+## 3. Pengguna dan peran
+| Peran | Siapa | Akses |
+|---|---|---|
+| Admin | pemilik proyek | panel admin penuh, termasuk gambar halaman asli |
+| Penguji | beberapa orang | hanya alat MCP, lewat URL atau token pribadi |
+| Klien AI | Claude, ChatGPT, Gemini, aplikasi pihak ketiga | memanggil alat MCP atas nama penguji |
+
+## 4. Sumber data
+
+### 4.0 Istilah: jenis dan status tabanni
+- Di dokumen ini, **"kitab"** berarti satu publikasi PDF, apa pun jenisnya.
+- **Jenis** publikasi PDF ada dua: `buku` dan `nasyrah`.
+- **Status tabanni** berlaku untuk setiap kitab/nasyrah dan setiap soal-jawab: `tabanni`, `bukan_tabanni`, atau `belum_ditentukan`. Status ini **diisi manual oleh admin** dan tidak pernah ditebak oleh sistem atau AI. Data baru selalu masuk dengan status `belum_ditentukan`.
+- Status tabanni selalu ikut dalam setiap keluaran MCP, supaya AI klien bisa membedakan pendapat yang diadopsi dari yang tidak.
+- Dalam pencarian, secara bawaan **hanya sumber berstatus `tabanni`** yang dicari. Sumber `bukan_tabanni` dan `belum_ditentukan` hanya muncul kalau diminta lewat filter.
+
+### 4.1 Kitab (PDF)
+- Satu PDF per kitab/nasyrah. Kitab berjilid diperlakukan sebagai kitab terpisah dengan judulnya sendiri dan tidak ditautkan sebagai seri.
+- Contoh yang sudah diperiksa (`Democratya.pdf`, 22 halaman): PDF digital buatan Acrobat 1999 dengan font Arab lama non-Unicode. Teks tidak bisa disalin dengan benar, tapi halamannya bisa dirender menjadi gambar yang sangat bersih. Kitab lain kurang lebih sama.
+- Ciri isi: satu kolom; ayat ber-harakat penuh di dalam ﴿﴾; hadis di dalam «»; banyak kashida (ـ); nomor halaman cetak berangka Arab (٢, ٣, ...) di bawah halaman; halaman sampul tidak bernomor.
+- Rujukan halaman **mengikuti nomor yang tercetak di gambar**. Nomor halaman PDF tetap disimpan untuk keperluan internal.
+- Edisi: hanya **edisi terbaru** yang bisa dicari lewat MCP. Edisi lama disimpan dan dikelola admin saja.
+
+### 4.2 Rujukan web: soal-jawab
+- Sumbernya halaman indeks "فهرس أجوبة أسئلة لأمير حزب التحرير" di hizb-ut-tahrir.info. Perkiraan 250–300 entri (sekitar 2015 sampai sekarang), dikelompokkan per tahun.
+- Setiap halaman soal-jawab berisi: judul, tanggal Hijriah dan Masehi, penanya (kadang ada), blok السؤال, blok الجواب, tanda tangan, dan kadang file PDF.
+- Ketentuan situs: boleh dikutip dan disebarkan **asal teksnya utuh, tidak dipotong atau diubah, dan sumbernya disebut**. Karena itu, keluaran MCP untuk soal-jawab wajib menyertakan URL sumber, dan teksnya disimpan apa adanya.
+- Cara pengambilan: **skrip otomatis** membaca indeks, lalu membuka tiap halaman satu per satu dengan jeda. Skrip bisa dijalankan ulang untuk mengambil entri baru saja.
+- Entri yang mengarah ke domain lain (mis. hizbuttahrir.today) **ikut diambil kalau strukturnya bisa dibaca**. Kalau tidak, entri itu dicatat dalam daftar untuk ditangani manual.
+
+## 5. Alur data kitab
+1. **Render**: tiap halaman PDF dirender menjadi PNG abu-abu 200 DPI (Python + PyMuPDF), sekitar 230 KB per halaman.
+2. **Transkripsi**: dikerjakan **Claude di aplikasi desktop ini**, halaman per halaman, tanpa layanan OCR berbayar. Hasilnya satu file teks per halaman (format di §5.1).
+3. **Impor**: skrip memasukkan file halaman ke database dan membuat versi teks yang dinormalisasi untuk pencarian.
+4. **Koreksi**: admin memeriksa setiap halaman di panel (teks di sebelah gambar), lalu menandai statusnya. Semua halaman dicek, bertahap.
+
+Setiap halaman punya status `belum_dikoreksi` atau `sudah_dikoreksi`, dan status ini ikut dikirim di keluaran MCP.
+
+### 5.1 Format file transkripsi (disetujui; detailnya disempurnakan setelah uji fase 1)
+- Satu file per halaman: `data/kitab/<slug>/halaman/0002.md`.
+- Bagian atas file berisi `halaman_pdf`, `halaman_cetak`, dan `status`.
+- Penanda isi:
+  - Judul atau subjudul memakai `#` / `##`. Dari sini daftar isi dibuat.
+  - Ayat dibiarkan di dalam ﴿﴾, dan nama surah/nomor ayat dicatat kalau tercetak.
+  - Hadis dibiarkan di dalam «».
+  - Catatan kaki ditulis sebagai `[^1]`.
+- Harakat ditulis sesuai yang tercetak. Kashida tidak ikut ditulis.
+
+### 5.2 Normalisasi untuk pencarian
+Teks tampilan tetap asli. Versi pencarian dibuat terpisah:
+- hapus harakat dan kashida;
+- seragamkan أ إ آ ٱ → ا;
+- seragamkan ى → ي dan ة → ه;
+- ubah angka Arab ke angka Latin.
+
+## 6. Model data (garis besar)
+- **kategori**: nama, deskripsi. Contoh: ekonomi, hukum, pendidikan. Ditentukan admin.
+- **kitab**: jenis (`buku`/`nasyrah`), status tabanni, judul (Arab), judul alternatif, penulis, deskripsi, kategori. Satu kitab boleh masuk **lebih dari satu kategori**.
+- **edisi**: milik satu kitab; penerbit, tahun, file PDF, penanda edisi aktif (hanya satu per kitab).
+- **halaman**: milik edisi; nomor PDF, nomor cetak, teks asli, teks normal, status koreksi, waktu koreksi.
+- **bab** (daftar isi): judul, tingkat, halaman awal.
+- **soal_jawab**: status tabanni, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
+- **akses**: nama pemegang, hash token, status aktif/dicabut, kuota harian, dibuat.
+- **log_akses**: akses, alat yang dipanggil, parameter ringkas, waktu.
+- Pencarian kata kunci memakai SQLite FTS5 atas teks normal.
+
+## 7. Alat MCP versi 1
+Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sisi klien yang menerjemahkan dan menjawab dalam bahasa penanya.
+
+| Alat | Masukan | Keluaran |
+|---|---|---|
+| `daftar_kategori` | – | nama dan deskripsi kategori |
+| `daftar_kitab` | kategori, jenis, status tabanni (semua opsional) | judul, jenis, status tabanni, penulis, deskripsi, kategori, jumlah halaman |
+| `daftar_isi` | kitab | daftar bab beserta halaman cetak |
+| `cari` | kata kunci **bahasa Arab**, kategori/kitab/jenis/status tabanni (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
+| `buka_halaman` | kitab, halaman cetak | teks satu halaman penuh + rujukan + status tabanni + status koreksi |
+| `cari_ayat` | potongan ayat atau nama surah:ayat | tempat ayat itu dikutip di kitab |
+| `cari_soal_jawab` | kata kunci Arab, rentang tahun, status tabanni (opsional) | judul, tanggal, status tabanni, potongan teks, URL |
+| `buka_soal_jawab` | id | teks utuh + tanggal + status tabanni + URL sumber |
+
+Catatan:
+- Pencarian v1 hanya kata kunci bahasa Arab. Deskripsi alat meminta AI klien menerjemahkan pertanyaan berbahasa Indonesia ke kata kunci Arab sebelum memanggil `cari`. Pencarian makna menyusul.
+- Server juga mengirim **instruksi server** ke klien: bedakan "Dari kitab" dan "Analisis AI", sertakan rujukan, bukan fatwa. Ini sifatnya anjuran; klien tidak wajib mematuhi.
+- Teks halaman penuh boleh dikeluarkan. Penangkal pengunduhan massal adalah kuota dan log.
+
+## 8. Akses dan keamanan
+- **Klien web** (Claude, ChatGPT, Gemini): URL rahasia per orang, `https://<domain>/mcp/<token>`, dan di klien dipilih "tanpa autentikasi".
+- **Aplikasi pihak ketiga dan klien CLI**: header `Authorization: Bearer <token>`.
+- Token hanya disimpan dalam bentuk hash. Admin bisa membuat, mencabut, dan mengganti token.
+- Kuota panggilan per token per hari, diatur admin. Nilai bawaannya **300 panggilan per hari**.
+- Setiap panggilan dicatat di log. Log tidak menyimpan token.
+- Panel admin punya login sendiri (satu akun admin) dan pembatasan percobaan login.
+- OAuth dikerjakan nanti, sebelum dibuka untuk publik.
+- Risiko yang diterima: URL rahasia yang bocor bisa dipakai orang lain sampai dicabut.
+
+## 9. Panel admin
+- Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
+- Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `belum_ditentukan`.
+- Koreksi halaman: gambar asli di satu sisi, teks yang bisa disunting di sisi lain, tombol "tandai sudah dikoreksi", dan navigasi halaman berikutnya/sebelumnya. Ada daftar halaman yang belum dikoreksi.
+- Kelola akses: buat token (ditampilkan sekali), cabut, ubah kuota, lihat log pemakaian.
+- Impor: jalankan impor kitab atau soal-jawab dan lihat hasilnya.
+- Tampilan: Vue + Tailwind/daisyUI + ikon Lucide, dengan **tema baru** (bukan tema koor) yang dirancang memakai skill UI UX Pro Max. Antarmuka mendukung teks Arab RTL.
+
+## 10. Teknologi
+| Bagian | Pilihan |
+|---|---|
+| Runtime | Node 24, TypeScript |
+| Server HTTP | Express 5 |
+| MCP | SDK MCP resmi TypeScript, transport Streamable HTTP (VPS) dan stdio (lokal) |
+| Database | better-sqlite3 + FTS5 (sqlite-vec saat fase pencarian makna) |
+| Validasi | zod |
+| Tes | Vitest |
+| Panel admin | Vue + Tailwind + daisyUI + Lucide |
+| Skrip PDF | Python 3.14 + PyMuPDF |
+| Produksi | VPS milik pemilik (pm2 + Caddy), subdomain khusus (detail host di `CLAUDE.local.md`), database di `/srv/database/tabanni/`, gambar halaman di `/srv/files/tabanni/` |
+
+Catatan Windows: npm 11 butuh `allowScripts` untuk better-sqlite3.
+
+## 11. Repo publik
+- Rahasia (`.env`, token) tidak pernah di-commit.
+- Detail VPS ditulis di `CLAUDE.local.md`, yang dikecualikan dari git.
+- PDF, gambar halaman, file transkripsi, dan database disimpan di folder `data/` yang **tidak di-commit**.
+- Isi `data/` dikirim ke VPS lewat skrip sinkronisasi terpisah dari deploy kode:
+  - database ke `/srv/database/tabanni/`;
+  - **gambar halaman** (dipakai panel admin) ke `/srv/files/tabanni/gambar/`;
+  - **PDF asli** sebagai arsip ke `/srv/files/tabanni/pdf/`. PDF ini tidak ditampilkan ke siapa pun, tapi bisa dirender ulang dengan resolusi lebih tinggi kapan saja.
+- Database hanya menyimpan teks dan alamat file, bukan isi gambarnya.
+- Perkiraan ukuran seluruh korpus: gambar ±1,8 GB, PDF ±60 MB. Semua ikut backup harian restic di VPS.
+- Setelah panel admin berjalan, sumber kebenaran teks adalah database di VPS, karena koreksi dilakukan di sana. File transkripsi lokal hanya menjadi bahan impor awal.
+
+## 12. Fase kerja
+1. **Format dan transkripsi uji**: render `Democratya.pdf`, transkripsi 3–5 halaman, lalu kamu periksa akurasinya. Hasilnya menjadi dasar untuk menyepakati format §5.1.
+2. **Kerangka proyek + database + impor 1 kitab** (lokal).
+3. **MCP lokal (stdio)** dengan alat §7 untuk kitab, diuji di Claude Desktop.
+4. **Soal-jawab**: pengambilan data + alat `cari_soal_jawab` dan `buka_soal_jawab`.
+5. **MCP di VPS**: Streamable HTTP, akses token/URL, kuota, log. Diuji di Claude, ChatGPT, dan Gemini.
+6. **Panel admin**: desain dengan UI UX Pro Max, lalu koreksi halaman dan kelola data dan akses.
+7. **Transkripsi semua kitab** bertahap, sambil koreksi.
+8. **Pencarian makna** (embedding, dengan opsi dan biaya diajukan saat itu).
+9. **Kerangka berpikir** per bidang.
+
+## 13. Kriteria berhasil versi 1
+- Penguji bisa menyambungkan tabanni di Claude, ChatGPT, dan Gemini, lalu mendapat jawaban yang mengutip kitab dengan halaman cetak yang benar.
+- `buka_halaman` mengembalikan teks yang sama dengan gambar aslinya untuk halaman yang sudah dikoreksi.
+- Token yang dicabut langsung ditolak, dan kuota berjalan.
+- Semua halaman Democratya sudah berstatus `sudah_dikoreksi`.
+
+## 14. Biaya
+- Anggaran awal Rp500.000.
+- Transkripsi memakai langganan Claude yang sudah ada (Rp0 tambahan).
+- VPS sudah berjalan (Rp0 tambahan). Domain memakai subdomain dari domain milik pemilik.
+- Biaya bulanan MCP sekitar Rp0. Biaya embedding baru muncul di fase 8.
+
+## 15. Risiko
+| Risiko | Penangkal |
+|---|---|
+| Kesalahan transkripsi AI (harakat ayat, huruf mirip) | status koreksi, pemeriksaan semua halaman oleh admin |
+| Transkripsi manual lewat sesi berjalan lambat untuk ribuan halaman | dikerjakan bertahap per kitab; metode lain bisa dipertimbangkan nanti |
+| URL rahasia bocor | cabut token, kuota, log |
+| Pengunduhan seluruh kitab lewat `buka_halaman` | kuota harian, log |
+| RAM VPS terbatas (sekitar 1,3 GB bebas) | tidak ada model AI di VPS; embedding lewat API |
+| Klien tidak mematuhi instruksi pelabelan jawaban | diterima di v1; aplikasi sendiri nanti bisa memaksanya |
+| Izin untuk model langganan belum jelas | data tidak di-commit; langganan di luar v1 |

@@ -1,0 +1,22 @@
+# Data kitab (PDF, gambar, transkripsi, database): tidak di-commit, disinkronkan ke VPS
+data/
+
+# Rahasia dan catatan lokal
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Sistem
+.DS_Store
+Thumbs.db
