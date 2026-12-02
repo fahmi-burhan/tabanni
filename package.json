@@ -14,6 +14,9 @@
     "import:answers": "node src/cli/import-answers.ts",
     "answer-status": "node src/cli/answer-status.ts",
     "mcp": "node src/mcp/stdio.ts",
+    "start": "node src/http/server.ts",
+    "token": "node --env-file-if-exists=.env src/cli/token.ts",
+    "sync:data": "node --env-file-if-exists=.env src/cli/sync-data.ts",
     "test:mcp": "node src/cli/test-mcp.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
@@ -23,15 +26,18 @@
     "esbuild": true
   },
   "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "better-sqlite3": "^13.2.0",
     "cheerio": "^1.2.0",
+    "express": "^5.3.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

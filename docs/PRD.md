@@ -141,6 +141,13 @@ Catatan:
 - OAuth dikerjakan nanti, sebelum dibuka untuk publik.
 - Risiko yang diterima: URL rahasia yang bocor bisa dipakai orang lain sampai dicabut.
 
+Implementasi (fase 5):
+- Server: `npm start` (Express 5 + `createMcpHandler` SDK MCP v2), endpoint `/mcp/<token>`, `/mcp` (Bearer), dan `/health`.
+- Token, kuota, dan log disimpan di database terpisah `access.db` (tabel `access_tokens`, `access_logs`). Database konten tetap hanya-baca dan boleh diganti saat sinkronisasi.
+- Token berbentuk `tbn_…`. Yang disimpan hanya hash SHA-256-nya. Kuota dihitung per hari UTC, dari jumlah panggilan alat.
+- Kelola token: `npm run token -- create "Nama" [--quota n] | list | revoke <id> | quota <id> <n>`.
+- Kirim data ke VPS: `npm run sync:data` (database konten + gambar + PDF, lalu `pm2 reload`). Tujuan dan target SSH diambil dari `.env`.
+
 ## 9. Panel admin
 - Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
 - Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `undetermined`.

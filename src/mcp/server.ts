@@ -57,8 +57,41 @@ function safely<T>(fn: () => T) {
   }
 }
 
-export function createServer(db: DB): McpServer {
+/** Kait per panggilan alat, dipakai server HTTP untuk kuota dan log (PRD §8). */
+export interface ToolGuard {
+  /** Mengembalikan pesan penolakan, atau null bila panggilan boleh jalan. */
+  before(tool: string, args: unknown): string | null;
+  after(tool: string, args: unknown, isError: boolean): void;
+}
+
+type ToolResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
+
+export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpServer {
   const server = new McpServer({ name: "tabanni", version: VERSION }, { instructions: INSTRUCTIONS });
+
+  const guard = options.guard;
+  if (guard) {
+    // Bungkus setiap handler alat: cek kuota sebelum jalan, catat log sesudahnya.
+    const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown;
+    (server as unknown as { registerTool: (...a: unknown[]) => unknown }).registerTool = (name, config, handler) => {
+      const hasInput = Boolean((config as { inputSchema?: unknown }).inputSchema);
+      const run = handler as (...a: unknown[]) => Promise<ToolResult>;
+      return register(name, config, async (...a: unknown[]) => {
+        const toolName = String(name);
+        const args = hasInput ? a[0] : undefined;
+        const refusal = guard.before(toolName, args);
+        if (refusal) return failure(refusal);
+        try {
+          const result = await run(...a);
+          guard.after(toolName, args, result.isError === true);
+          return result;
+        } catch (err) {
+          guard.after(toolName, args, true);
+          throw err;
+        }
+      });
+    };
+  }
 
   server.registerTool(
     "list_categories",
