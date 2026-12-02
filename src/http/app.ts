@@ -48,6 +48,11 @@ export function createApp({ contentDb, accessDb }: AppOptions) {
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback");
 
+  // Halaman akar: penanda layanan (juga dipakai cek kesehatan skrip deploy di VPS).
+  app.get("/", (_req, res) => {
+    res.json({ name: "tabanni", description: "Server MCP kitab dan soal-jawab", mcp: "/mcp/<token>", health: "/health" });
+  });
+
   app.get("/health", (_req, res) => {
     const books = (contentDb.prepare("SELECT COUNT(*) AS n FROM books").get() as { n: number }).n;
     res.json({ status: "ok", version: VERSION, books });
