@@ -49,6 +49,8 @@ Jawaban yang diharapkan:
 | `search` | cari kata kunci bahasa Arab (tanpa harakat, kata berimbuhan ikut cocok) |
 | `get_page` | teks asli satu halaman, memakai nomor cetak atau `pdf:<n>` |
 | `find_verse` | tempat sebuah ayat dikutip, dicari dari potongan lafaz |
+| `search_answers` | cari kata kunci bahasa Arab di arsip soal-jawab (bisa disaring per tahun) |
+| `get_answer` | teks utuh satu soal-jawab beserta tanggal dan `source_url` |
 
 Arti nilai di data:
 - `type`: `kitab` atau `nashrah`.

@@ -3,12 +3,13 @@ import { z } from "zod";
 import type { DB } from "../db/connection.ts";
 import { TABANNI_STATUSES, BOOK_TYPES } from "../importer/book-metadata.ts";
 import { findVerse, getPage, listBooks, listCategories, NotFoundError, tableOfContents } from "../library/library.ts";
+import { getAnswer, searchAnswers } from "../answers/query.ts";
 import { search } from "../search/search.ts";
 
 export const VERSION = "0.1.0";
 
 /** Instruksi server: anjuran untuk AI klien (PRD §7). Klien tidak wajib mematuhinya. */
-export const INSTRUCTIONS = `tabanni berisi kitab dan nashrah berbahasa Arab dari satu aliran pemikiran.
+export const INSTRUCTIONS = `tabanni berisi kitab dan nashrah berbahasa Arab dari satu aliran pemikiran, serta arsip soal-jawab (جواب سؤال) dari situs resminya.
 
 Istilah di data:
 - type: "kitab" atau "nashrah".
@@ -19,12 +20,13 @@ Istilah di data:
 Cara memakai alat:
 - Kata kunci pencarian HARUS bahasa Arab. Kalau pertanyaan berbahasa Indonesia atau lainnya, terjemahkan dulu ke istilah Arab yang mungkin dipakai kitab. Setiap kata minimal 3 huruf. Kalau hasil kosong, coba sinonim atau bentuk kata lain.
 - Setelah "search", buka halaman yang relevan dengan "get_page" sebelum mengutip, supaya kutipan utuh dan tepat.
+- Untuk soal-jawab, pakai "search_answers" lalu "get_answer". Soal-jawab wajib dikutip utuh tanpa diubah dan selalu menyebut source_url-nya.
 - Secara bawaan hanya sumber berstatus "tabanni" yang dicari. Sumber berstatus lain hanya dipakai kalau pengguna memintanya, dan statusnya harus disebutkan.
 
 Cara menyusun jawaban:
 - Jawab dalam bahasa penanya.
 - Pisahkan jawaban menjadi dua bagian berlabel jelas:
-  1. "Dari kitab": kutipan Arab asli, terjemahannya, judul kitab, dan nomor halaman cetak. Hanya isi yang benar-benar ada di teks.
+  1. "Dari kitab": kutipan Arab asli, terjemahannya, judul kitab, dan nomor halaman cetak (untuk soal-jawab: judul, tanggal, dan source_url). Hanya isi yang benar-benar ada di teks.
   2. "Analisis AI": penalaran dari prinsip-prinsip kitab untuk hal yang tidak dibahas langsung. Ini bukan perkataan penulis.
 - Kalau halaman berstatus "unreviewed", beri catatan bahwa teksnya hasil transkripsi yang belum diperiksa manusia.
 - Ini pandangan kitab, bukan fatwa dan bukan nasihat medis.`;
@@ -160,6 +162,52 @@ export function createServer(db: DB): McpServer {
       const results = findVerse(db, verse_text, { tabanniStatus: tabanni_status });
       return json(results.length > 0 ? { results } : { results: [], note: "Ayat itu tidak ditemukan dikutip di kitab." });
     },
+  );
+
+  server.registerTool(
+    "search_answers",
+    {
+      title: "Cari soal-jawab",
+      description:
+        "Mencari kata kunci BAHASA ARAB di arsip soal-jawab (جواب سؤال) situs resmi. Hasil berisi id, judul, tanggal, cuplikan, dan source_url; " +
+        "buka teks utuhnya dengan get_answer.",
+      inputSchema: z.object({
+        query: z.string().min(1).describe("Kata kunci bahasa Arab, mis. الكفاح السياسي"),
+        year_from: z.number().int().min(1990).max(2100).optional().describe("Tahun Masehi paling awal."),
+        year_to: z.number().int().min(1990).max(2100).optional().describe("Tahun Masehi paling akhir."),
+        tabanni_status: TabanniStatusInput,
+        limit: z.number().int().min(1).max(30).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
+      }),
+      annotations: READ_ONLY,
+    },
+    async ({ query, year_from, year_to, tabanni_status, limit }) => {
+      const results = searchAnswers(db, query, {
+        tabanniStatus: tabanni_status,
+        yearFrom: year_from,
+        yearTo: year_to,
+        limit,
+      });
+      if (results.length === 0) {
+        return json({
+          results: [],
+          note: "Tidak ada hasil. Pastikan kata kunci berbahasa Arab dan minimal 3 huruf per kata; coba sinonim atau bentuk kata lain.",
+        });
+      }
+      return json({ results });
+    },
+  );
+
+  server.registerTool(
+    "get_answer",
+    {
+      title: "Buka soal-jawab",
+      description:
+        "Mengambil teks utuh satu soal-jawab: judul, tanggal Hijriah dan Masehi, tabanni_status, source_url, pertanyaan, jawaban, dan teks lengkap. " +
+        "Kutip apa adanya dan sebutkan source_url.",
+      inputSchema: z.object({ id: z.number().int().positive().describe("id dari search_answers.") }),
+      annotations: READ_ONLY,
+    },
+    async ({ id }) => safely(() => getAnswer(db, id)),
   );
 
   return server;

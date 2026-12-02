@@ -58,12 +58,19 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 }
 
 describe("server MCP tabanni", () => {
-  it("mengirim instruksi dan enam alat hanya-baca", async () => {
+  it("mengirim instruksi dan delapan alat hanya-baca", async () => {
     expect(client.getInstructions()).toBe(INSTRUCTIONS);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(
-      ["find_verse", "get_page", "get_table_of_contents", "list_books", "list_categories", "search"],
-    );
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "find_verse",
+      "get_answer",
+      "get_page",
+      "get_table_of_contents",
+      "list_books",
+      "list_categories",
+      "search",
+      "search_answers",
+    ]);
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   });
 
@@ -105,6 +112,18 @@ describe("server MCP tabanni", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/2–3/);
     expect((await call("get_table_of_contents", { book: "missing" })).isError).toBe(true);
+  });
+
+  it("search_answers dan get_answer", async () => {
+    db.prepare(
+      `INSERT INTO answers (source_url, title, question, answer, text, search_text, gregorian_date, tabanni_status, fetched_at)
+       VALUES ('https://contoh/1.html', 'جواب سؤال: الشورى', 'ما الشورى؟', 'الشورى أخذ الرأي', 'نص كامل', 'جواب سوال: الشوري نص كامل', '2020-05-01', 'tabanni', datetime('now'))`,
+    ).run();
+    const { results } = (await call("search_answers", { query: "الشورى", year_from: 2019 })).data;
+    expect(results).toHaveLength(1);
+    const a = (await call("get_answer", { id: results[0].id })).data;
+    expect(a).toMatchObject({ source_url: "https://contoh/1.html", question: "ما الشورى؟" });
+    expect((await call("get_answer", { id: 999 })).isError).toBe(true);
   });
 
   it("find_verse menemukan kutipan tanpa memedulikan harakat", async () => {

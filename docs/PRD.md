@@ -43,7 +43,7 @@ Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
 - Edisi: hanya **edisi terbaru** yang bisa dicari lewat MCP. Edisi lama disimpan dan dikelola admin saja.
 
 ### 4.2 Rujukan web: soal-jawab
-- Sumbernya halaman indeks "فهرس أجوبة أسئلة لأمير حزب التحرير" di hizb-ut-tahrir.info. Perkiraan 250–300 entri (sekitar 2015 sampai sekarang), dikelompokkan per tahun.
+- Sumbernya halaman indeks "فهرس أجوبة أسئلة لأمير حزب التحرير" di hizb-ut-tahrir.info. Per 2026-12-02 ada **828 entri** (2003 sampai sekarang), dikelompokkan per tahun.
 - Setiap halaman soal-jawab berisi: judul, tanggal Hijriah dan Masehi, penanya (kadang ada), blok السؤال, blok الجواب, tanda tangan, dan kadang file PDF.
 - Ketentuan situs: boleh dikutip dan disebarkan **asal teksnya utuh, tidak dipotong atau diubah, dan sumbernya disebut**. Karena itu, keluaran MCP untuk soal-jawab wajib menyertakan URL sumber, dan teksnya disimpan apa adanya.
 - Cara pengambilan: **skrip otomatis** membaca indeks, lalu membuka tiap halaman satu per satu dengan jeda. Skrip bisa dijalankan ulang untuk mengambil entri baru saja.
@@ -92,12 +92,14 @@ Semua nama teknis (tabel, kolom, nilai status, perintah, alat MCP) memakai **bah
 - **editions** (edisi): milik satu kitab; `publisher`, `year`, `pdf_file`, `is_active` (hanya satu per kitab).
 - **pages** (halaman): milik edisi; `pdf_page`, `printed_page`, `text` (asli), `search_text` (dinormalisasi), `review_status`, `method`, `reviewed_at`.
 - **chapters** (bab/daftar isi): `title`, `level`, `page_id`, `position`.
-- **answers** (soal-jawab, fase 4): `tabanni_status`, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
+- **answers** (soal-jawab): `tabanni_status`, `title`, `question`, `answer`, `text` (utuh), `search_text`, `hijri_date`, `gregorian_date`, `index_date_text`, `pdf_url`, `source_url`, `fetched_at`. Indeks pencarian `answers_fts` (trigram). Kategori soal-jawab menyusul.
 - **access_tokens** (akses, fase 5): nama pemegang, hash token, aktif/dicabut, kuota harian, dibuat.
 - **access_logs** (log akses, fase 5): token, alat yang dipanggil, parameter ringkas, waktu.
 - Pencarian kata kunci memakai SQLite FTS5 (`pages_fts`) dengan tokenizer **trigram** atas `search_text`, supaya kata berimbuhan (و، ف، ب، ال) ikut cocok. Kata kunci minimal 3 huruf.
 
-Perintah npm: `import <slug> [--overwrite]`, `search "<kata kunci>" [--all] [--book] [--limit]`, `mcp`, `test:mcp`, `test`, `typecheck`.
+Perintah npm: `import <slug> [--overwrite]`, `search "<kata kunci>" [--all] [--book] [--limit]`, `fetch:answers [--limit] [--delay]`, `import:answers`, `answer-status <status> <id...>|--all`, `mcp`, `test:mcp`, `test`, `typecheck`.
+
+Soal-jawab (fase 4): `fetch:answers` mengunduh indeks lalu halaman yang belum ada (jeda 2 detik). HTML mentah disimpan terkompres di `data/answers/raw/`, sehingga `import:answers` bisa mengurai ulang tanpa mengunduh lagi. Entri yang gagal diunduh atau diurai dicatat di `data/answers/skipped.json`. Impor ulang tidak mengubah `tabanni_status` yang sudah diisi. Sebelum panel admin ada, status diisi dengan `answer-status`.
 
 ## 7. Alat MCP versi 1
 Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sisi klien yang menerjemahkan dan menjawab dalam bahasa penanya.

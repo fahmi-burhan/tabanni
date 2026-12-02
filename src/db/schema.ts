@@ -70,6 +70,43 @@ CREATE TABLE IF NOT EXISTS chapters (
   position   INTEGER NOT NULL
 );
 
+-- Soal-jawab dari situs resmi (PRD §4.2). Teks disimpan apa adanya; source_url wajib dikutip.
+CREATE TABLE IF NOT EXISTS answers (
+  id              INTEGER PRIMARY KEY,
+  source_url      TEXT NOT NULL UNIQUE,
+  title           TEXT NOT NULL,
+  question        TEXT,
+  answer          TEXT,
+  text            TEXT NOT NULL,
+  search_text     TEXT NOT NULL,
+  hijri_date      TEXT,
+  gregorian_date  TEXT,
+  index_date_text TEXT,
+  pdf_url         TEXT,
+  tabanni_status  TEXT NOT NULL DEFAULT 'undetermined'
+                  CHECK (tabanni_status IN ('tabanni', 'not_tabanni', 'undetermined')),
+  fetched_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS answers_date_idx ON answers(gregorian_date);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS answers_fts USING fts5(
+  search_text,
+  content = 'answers',
+  content_rowid = 'id',
+  tokenize = 'trigram'
+);
+CREATE TRIGGER IF NOT EXISTS answers_fts_insert AFTER INSERT ON answers BEGIN
+  INSERT INTO answers_fts(rowid, search_text) VALUES (new.id, new.search_text);
+END;
+CREATE TRIGGER IF NOT EXISTS answers_fts_delete AFTER DELETE ON answers BEGIN
+  INSERT INTO answers_fts(answers_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+END;
+CREATE TRIGGER IF NOT EXISTS answers_fts_update AFTER UPDATE OF search_text ON answers BEGIN
+  INSERT INTO answers_fts(answers_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+  INSERT INTO answers_fts(rowid, search_text) VALUES (new.id, new.search_text);
+END;
+
 -- Indeks pencarian kata kunci atas teks yang sudah dinormalisasi.
 -- Tokenizer trigram mencocokkan potongan kata, sehingga "الديمقراطيه" juga
 -- menemukan "والديمقراطيه", "بالديمقراطيه", dst. (imbuhan Arab menempel pada kata).
