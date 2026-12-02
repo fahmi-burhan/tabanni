@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, ExternalLink, FileText, LoaderCircle, Search, X } from "lucide-vue-next";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, FileText, LoaderCircle, Search, X } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { api, ApiError, STATUS_LABEL, type Answer, type AnswerList, type TabanniStatus } from "../api";
+import {
+  api,
+  ApiError,
+  SECTION_LABEL,
+  STATUS_LABEL,
+  type Answer,
+  type AnswerList,
+  type Category,
+  type TabanniStatus,
+} from "../api";
 import { statusChipStyle } from "../ui";
 
 const route = useRoute();
@@ -15,6 +24,11 @@ const STATUSES: TabanniStatus[] = ["undetermined", "tabanni", "not_tabanni"];
 const statusParam = computed(() => String(route.query.status ?? "undetermined"));
 const yearParam = computed(() => String(route.query.year ?? ""));
 const qParam = computed(() => String(route.query.q ?? ""));
+const categoryParam = computed(() => String(route.query.category ?? ""));
+const sectionParam = computed(() => String(route.query.section ?? ""));
+
+const categories = ref<Category[]>([]);
+const categoryName = (id: number) => categories.value.find((c) => c.id === id)?.name ?? `#${id}`;
 const pageParam = computed(() => Math.max(Number(route.query.page ?? 1) || 1, 1));
 
 const list = ref<AnswerList | null>(null);
@@ -37,7 +51,15 @@ const allOnPageSelected = computed(() => pageIds.value.length > 0 && pageIds.val
 
 function setQuery(patch: Record<string, string | number | undefined>) {
   const next: Record<string, string> = {};
-  const merged = { status: statusParam.value, year: yearParam.value, q: qParam.value, page: pageParam.value, ...patch };
+  const merged = {
+    status: statusParam.value,
+    year: yearParam.value,
+    category: categoryParam.value,
+    section: sectionParam.value,
+    q: qParam.value,
+    page: pageParam.value,
+    ...patch,
+  };
   for (const [k, v] of Object.entries(merged)) {
     if (v === undefined || v === "" || (k === "page" && v === 1) || (k === "status" && v === "undetermined")) continue;
     next[k] = String(v);
@@ -50,7 +72,14 @@ async function load() {
   error.value = "";
   try {
     const status = statusParam.value === "all" ? undefined : (statusParam.value as TabanniStatus);
-    list.value = await api.answers({ status, year: yearParam.value, q: qParam.value, page: pageParam.value });
+    list.value = await api.answers({
+      status,
+      year: yearParam.value,
+      category: categoryParam.value,
+      section: sectionParam.value,
+      q: qParam.value,
+      page: pageParam.value,
+    });
     selected.value = selected.value.filter((id) => pageIds.value.includes(id));
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Gagal memuat soal-jawab.";
@@ -113,6 +142,42 @@ async function applyStatus(ids: number[], status: TabanniStatus) {
   }
 }
 
+/** Menambah atau melepas satu kategori pada beberapa soal-jawab sekaligus. */
+async function applyCategory(ids: number[], categoryId: number, mode: "add" | "remove") {
+  busy.value = true;
+  notice.value = "";
+  try {
+    const { changed } = await api.changeAnswerCategories(ids, mode === "add" ? [categoryId] : [], mode === "remove" ? [categoryId] : []);
+    const name = categoryName(categoryId);
+    notice.value = mode === "add" ? `Kategori "${name}" diberikan ke ${changed} soal-jawab.` : `Kategori "${name}" dilepas dari ${changed} soal-jawab.`;
+    if (active.value && ids.includes(active.value.id)) {
+      const cats = new Set(active.value.categories);
+      if (mode === "add") cats.add(name);
+      else cats.delete(name);
+      active.value = { ...active.value, categories: [...cats].sort() };
+    }
+    categories.value = await api.categories();
+    await load();
+  } catch (err) {
+    notice.value = err instanceof ApiError ? err.message : "Gagal mengubah kategori.";
+  } finally {
+    busy.value = false;
+  }
+}
+
+function onBulkCategory(event: Event, mode: "add" | "remove") {
+  const el = event.target as HTMLSelectElement;
+  const id = Number(el.value);
+  el.value = "";
+  if (id) void applyCategory([...selected.value], id, mode);
+}
+
+/** Kategori untuk item yang sedang dibaca: klik chip untuk memasang/melepas. */
+function toggleActiveCategory(c: Category) {
+  if (!active.value || busy.value) return;
+  void applyCategory([active.value.id], c.id, active.value.categories.includes(c.name) ? "remove" : "add");
+}
+
 /** Tetapkan status item yang sedang dibaca, lalu buka item berikutnya di daftar. */
 async function setActiveAndNext(status: TabanniStatus) {
   if (!active.value || busy.value) return;
@@ -147,6 +212,7 @@ function onKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   void load();
+  void api.categories().then((c) => (categories.value = c)).catch(() => {});
   window.addEventListener("keydown", onKeydown);
 });
 onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
@@ -193,6 +259,33 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
             <option value="">Semua tahun</option>
             <option v-for="y in list?.years ?? []" :key="y.year ?? 'none'" :value="y.year ?? 'none'">
               {{ y.year ?? "Tanpa tanggal" }} ({{ y.count }})
+            </option>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-2 text-sm">
+          <span class="text-muted">Kategori</span>
+          <select
+            class="select select-sm h-11 min-h-11 w-48 border-base-300"
+            :value="categoryParam"
+            @change="setQuery({ category: ($event.target as HTMLSelectElement).value, page: 1 })"
+          >
+            <option value="">Semua kategori</option>
+            <option value="none">Belum berkategori</option>
+            <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }} ({{ c.answer_count }})</option>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-2 text-sm">
+          <span class="text-muted">Bagian sumber</span>
+          <select
+            class="select select-sm h-11 min-h-11 w-48 border-base-300"
+            :value="sectionParam"
+            @change="setQuery({ section: ($event.target as HTMLSelectElement).value, page: 1 })"
+          >
+            <option value="">Semua bagian</option>
+            <option v-for="s in list?.sections ?? []" :key="s.section ?? 'x'" :value="s.section ?? ''" :disabled="!s.section">
+              {{ s.section ? SECTION_LABEL[s.section] : "tidak diketahui" }} ({{ s.count }})
             </option>
           </select>
         </label>
@@ -250,6 +343,24 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
             >
               {{ STATUS_LABEL[s] }}
             </button>
+            <select
+              class="select select-sm h-11 min-h-11 w-44 border-base-300"
+              aria-label="Beri kategori ke yang dipilih"
+              :disabled="busy || !categories.length"
+              @change="onBulkCategory($event, 'add')"
+            >
+              <option value="">Beri kategori…</option>
+              <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
+            </select>
+            <select
+              class="select select-sm h-11 min-h-11 w-44 border-base-300"
+              aria-label="Lepas kategori dari yang dipilih"
+              :disabled="busy || !categories.length"
+              @change="onBulkCategory($event, 'remove')"
+            >
+              <option value="">Lepas kategori…</option>
+              <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
+            </select>
             <button type="button" class="btn btn-ghost btn-sm min-h-11" @click="selected = []">Batal</button>
           </template>
           <span v-else-if="list" class="text-muted ml-auto text-sm">{{ list.total }} soal-jawab</span>
@@ -291,6 +402,8 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
               <span class="flex flex-wrap items-center gap-2 text-sm">
                 <span class="text-muted">{{ formatDate(a.gregorian_date) }}</span>
                 <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" :style="statusChipStyle(a.tabanni_status)">{{ STATUS_LABEL[a.tabanni_status] }}</span>
+                <span v-if="a.source_section" class="text-muted text-xs">{{ SECTION_LABEL[a.source_section] }}</span>
+                <span v-for="c in a.categories" :key="c" class="rounded-full bg-base-200 px-2.5 py-0.5 text-xs">{{ c }}</span>
               </span>
             </button>
           </li>
@@ -341,6 +454,22 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
               <a v-if="active.pdf_url" :href="active.pdf_url" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-primary">
                 PDF<ExternalLink :size="14" aria-hidden="true" />
               </a>
+              <span v-if="active.source_section">Bagian: {{ SECTION_LABEL[active.source_section] }}</span>
+            </div>
+            <div v-if="categories.length" role="group" aria-label="Kategori soal-jawab ini" class="mb-4 flex flex-wrap gap-1.5">
+              <button
+                v-for="c in categories"
+                :key="c.id"
+                type="button"
+                class="flex min-h-9 items-center gap-1 rounded-full border px-3 text-sm"
+                :class="active.categories.includes(c.name) ? 'border-primary bg-primary text-primary-content' : 'border-base-300 bg-base-100 hover:bg-base-200'"
+                :aria-pressed="active.categories.includes(c.name)"
+                :disabled="busy"
+                :title="c.description || undefined"
+                @click="toggleActiveCategory(c)"
+              >
+                <Check v-if="active.categories.includes(c.name)" :size="14" aria-hidden="true" />{{ c.name }}
+              </button>
             </div>
             <h2 dir="rtl" lang="ar" class="font-arabic mb-4 text-right text-2xl font-semibold leading-relaxed">{{ active.title }}</h2>
             <div dir="rtl" lang="ar" class="font-arabic whitespace-pre-line text-right text-[19px] leading-[2]">{{ active.text }}</div>

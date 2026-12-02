@@ -50,6 +50,7 @@ export interface Category {
   name: string;
   description: string;
   book_count: number;
+  answer_count: number;
 }
 
 export interface Edition {
@@ -96,12 +97,24 @@ export interface Page {
 
 export type TabanniStatus = "tabanni" | "not_tabanni" | "undetermined";
 
+export type SourceSection = "political" | "jurisprudence" | "ideological" | "general" | "other";
+
+export const SECTION_LABEL: Record<SourceSection, string> = {
+  political: "soal politik",
+  jurisprudence: "soal fikih",
+  ideological: "soal pemikiran",
+  general: "soal-jawab umum",
+  other: "lainnya",
+};
+
 export interface AnswerRow {
   id: number;
   title: string;
   hijri_date: string | null;
   gregorian_date: string | null;
   tabanni_status: TabanniStatus;
+  source_section: SourceSection | null;
+  categories: string[];
   source_url: string;
   snippet: string | null;
 }
@@ -113,6 +126,7 @@ export interface AnswerList {
   per_page: number;
   counts: Record<TabanniStatus, number>;
   years: { year: string | null; count: number }[];
+  sections: { section: SourceSection | null; count: number }[];
 }
 
 export interface Answer extends Omit<AnswerRow, "snippet"> {
@@ -126,6 +140,8 @@ export interface AnswerFilter {
   status?: TabanniStatus;
   year?: string;
   q?: string;
+  category?: string;
+  section?: string;
   page?: number;
 }
 
@@ -213,6 +229,8 @@ export const api = {
     request<{ items: AccessLog[]; total: number; page: number; per_page: number }>("GET", `/logs${qs({ ...f })}`),
   answers: (f: AnswerFilter) => request<AnswerList>("GET", `/answers${qs({ ...f })}`),
   answer: (id: number) => request<Answer>("GET", `/answers/${id}`),
+  changeAnswerCategories: (ids: number[], add: number[], remove: number[]) =>
+    request<{ changed: number }>("PUT", "/answers/categories", { ids, add, remove }),
   setAnswerStatus: (ids: number[], status: TabanniStatus) =>
     request<{ changed: number }>("PUT", "/answers/status", { ids, status }),
 };

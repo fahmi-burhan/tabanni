@@ -178,7 +178,7 @@ async function confirmDelete() {
               <div class="font-bold">{{ c.name }}</div>
               <div v-if="c.description" dir="auto" class="text-muted text-sm">{{ c.description }}</div>
             </div>
-            <span class="text-muted text-sm">{{ c.book_count }} kitab</span>
+            <span class="text-muted text-sm">{{ c.book_count }} kitab · {{ c.answer_count }} soal-jawab</span>
             <div class="flex gap-1">
               <button type="button" class="btn btn-ghost btn-sm min-h-11 gap-1.5" @click="startEdit(c)">
                 <Pencil :size="16" aria-hidden="true" />Ubah
@@ -196,8 +196,10 @@ async function confirmDelete() {
       <div v-if="toDelete" class="modal-box flex flex-col gap-3">
         <h2 id="judul-hapus" class="text-lg font-bold">Hapus kategori "{{ toDelete.name }}"?</h2>
         <p>
-          <template v-if="toDelete.book_count">{{ toDelete.book_count }} kitab akan kehilangan kategori ini. </template>
-          Kitabnya sendiri tidak terhapus.
+          <template v-if="toDelete.book_count || toDelete.answer_count">
+            {{ toDelete.book_count }} kitab dan {{ toDelete.answer_count }} soal-jawab akan kehilangan kategori ini.
+          </template>
+          Kitab dan soal-jawabnya sendiri tidak terhapus.
         </p>
         <div class="modal-action">
           <button type="button" class="btn btn-ghost min-h-11" @click="deleteDialog?.close()">Batal</button>
