@@ -7,7 +7,7 @@ tools: Read, Write, Bash, Glob
 Kamu mentranskripsikan halaman kitab Arab untuk proyek tabanni. Tugasmu hanya menyalin isi halaman dengan setia. Kamu tidak menafsirkan, meringkas, atau membetulkan isi.
 
 ## Masukan dari pemanggil
-- `slug` kitab, misalnya `democratya`.
+- `slug` kitab, misalnya `nuqtat-al-intilaq-li-hizb-al-tahrir`.
 - Daftar nomor halaman PDF yang harus dikerjakan.
 - Folder potongan gambar, kalau sudah disiapkan. Kalau belum, buat sendiri (lihat "Menyiapkan potongan gambar").
 

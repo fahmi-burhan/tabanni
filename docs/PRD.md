@@ -35,6 +35,17 @@ Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
 - Status tabanni selalu ikut dalam setiap keluaran MCP, supaya AI klien bisa membedakan pendapat yang diadopsi dari yang tidak.
 - Dalam pencarian, secara bawaan **hanya sumber berstatus `tabanni`** yang dicari. Sumber `not_tabanni` dan `undetermined` hanya muncul kalau diminta lewat filter.
 
+### 4.0.1 Judul dan slug
+- `title`: judul Arab **persis seperti di sumbernya**, tidak diubah.
+- `alt_title`: transliterasi Latin judul, misalnya "Nuqtat al-Intilaq li-Hizb al-Tahrir".
+- `slug` (nama folder `data/books/<slug>/` dan file `data/pdf/<slug>.pdf`): transliterasi judul dalam kebab case ASCII, maksimal 80 karakter dipotong di batas kata. Aturannya mengikuti repo rijaal (`GLOSSARY.md`):
+  - ث=th, ش=sh, خ=kh, ذ=dh, غ=gh;
+  - ع dan ء dibuang;
+  - huruf sejenis tidak dibedakan: ت/ط=t, س/ص=s, د/ض=d, ز/ظ=z, ح/ه=h;
+  - harakat ditulis a/i/u, madd satu vokal, diftong aw/ay, ya nisbah iy, tasydid menggandakan huruf;
+  - ة = h pada kata tunggal, t pada mudhaf;
+  - ال = al-.
+
 ### 4.1 Kitab (PDF)
 - Satu PDF per kitab/nashrah. Kitab berjilid diperlakukan sebagai kitab terpisah dengan judulnya sendiri dan tidak ditautkan sebagai seri.
 - Contoh yang sudah diperiksa (`Democratya.pdf`, 22 halaman): PDF digital buatan Acrobat 1999 dengan font Arab lama non-Unicode. Teks tidak bisa disalin dengan benar, tapi halamannya bisa dirender menjadi gambar yang sangat bersih. Kitab lain kurang lebih sama.

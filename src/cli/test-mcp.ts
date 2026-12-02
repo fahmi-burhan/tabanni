@@ -18,10 +18,12 @@ const text = async (name: string, args: Record<string, unknown>) => {
   return (r.content as Array<{ text: string }>)[0]?.text ?? "";
 };
 
-console.log("\n# list_books\n" + (await text("list_books", {})));
+const booksJson = await text("list_books", {});
+console.log("\n# list_books\n" + booksJson);
+const firstBook = (JSON.parse(booksJson) as Array<{ book: string }>)[0]?.book ?? "";
 console.log("\n# search الشورى (2 hasil)\n" + (await text("search", { query: "الشورى", limit: 2 })));
 console.log("\n# find_verse\n" + (await text("find_verse", { verse_text: "فلا وربك لا يؤمنون" })));
-const page = JSON.parse(await text("get_page", { book: "democratya", page: "11" }));
-console.log(`\n# get_page 11: ${page.text.length} karakter, status ${page.review_status}`);
+const page = JSON.parse(await text("get_page", { book: firstBook, page: "11" }));
+console.log(`\n# get_page ${firstBook} hal. 11: ${page.text?.length ?? 0} karakter, status ${page.review_status}`);
 
 await client.close();
