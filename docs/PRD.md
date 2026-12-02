@@ -149,6 +149,13 @@ Implementasi (fase 5):
 - Kirim data ke VPS: `npm run sync:data` (database konten + gambar + PDF, lalu `pm2 reload`). Tujuan dan target SSH diambil dari `.env`.
 
 ## 9. Panel admin
+
+Keputusan fase 6 (2026-12-02):
+- Alamat: `/admin` di aplikasi yang sama dengan server MCP (satu proses).
+- Login: satu akun admin (username + hash password di `.env` VPS), sesi cookie aman, dan pembatasan percobaan login.
+- **Database VPS menjadi sumber kebenaran.** `sync:data` tidak lagi menimpa database di VPS: kitab baru dikirim sebagai file lalu diimpor di VPS, dan soal-jawab diambil langsung di VPS.
+- Tahap 6a: login + koreksi halaman. Tahap 6b: kelola kitab/kategori/edisi, status tabanni soal-jawab, token dan log.
+
 - Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
 - Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `undetermined`.
 - Koreksi halaman: gambar asli di satu sisi, teks yang bisa disunting di sisi lain, tombol "tandai sudah dikoreksi", dan navigasi halaman berikutnya/sebelumnya. Ada daftar halaman yang belum dikoreksi.
