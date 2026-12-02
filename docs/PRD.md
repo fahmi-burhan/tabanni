@@ -148,6 +148,7 @@ Implementasi (fase 5):
 - Kelola token: `npm run token -- create "Nama" [--quota n] | list | revoke <id> | quota <id> <n>`.
 - Kirim data ke VPS: `npm run sync:data`. Sejak fase 6, yang dikirim hanya file kitab (`book.json`, `pages/`, `images/`) dan PDF, lalu kitab **baru** diimpor di VPS (`import --all --skip-existing`). Database VPS tidak pernah ditimpa. Target SSH diambil dari `.env`.
 - Panel admin (fase 6a): `/admin`, dengan login satu akun (`npm run admin:password -- --write` mengisi `ADMIN_PASSWORD_HASH` di `.env`). Layar koreksi menampilkan gambar dan teks berdampingan, simpan otomatis, Ctrl+S, Ctrl+Enter (tandai dan lanjut), tombol penanda, mode gelap, dan sidebar yang bisa diperkecil. Versi teks sebelum diubah disimpan di `page_revisions`. Frontend: `admin/` (Vue + Vite + Tailwind + daisyUI), dibangun ke `dist/admin` dengan `npm run build`.
+- Panel admin (fase 6b, soal-jawab): `/admin/soal-jawab`. Tabel dengan filter status (bawaan: belum ditentukan), tahun, dan kata kunci Arab; centang untuk ubah status massal; panel baca teks utuh dengan tombol pintas 1 = tabanni, 2 = bukan tabanni, 3 = belum ditentukan (lalu lanjut ke item berikutnya), J/K untuk pindah. API: `GET /admin/api/answers`, `GET /admin/api/answers/:id`, `PUT /admin/api/answers/status`.
 
 ## 9. Panel admin
 
@@ -156,6 +157,12 @@ Keputusan fase 6 (2026-12-02):
 - Login: satu akun admin (username + hash password di `.env` VPS), sesi cookie aman, dan pembatasan percobaan login.
 - **Database VPS menjadi sumber kebenaran.** `sync:data` tidak lagi menimpa database di VPS: kitab baru dikirim sebagai file lalu diimpor di VPS, dan soal-jawab diambil langsung di VPS.
 - Tahap 6a: login + koreksi halaman. Tahap 6b: kelola kitab/kategori/edisi, status tabanni soal-jawab, token dan log.
+
+Keputusan tahap 6b (2026-12-02):
+- Urutan: soal-jawab → akses & token → kitab/kategori/edisi → daftar halaman belum dikoreksi.
+- Soal-jawab: tabel dengan filter (status, tahun, kata kunci Arab) dan centang untuk mengubah status beberapa item sekaligus; klik item untuk membaca teks utuh di panel samping.
+- Edisi dan kitab baru tetap dikirim lewat `sync:data`. Panel hanya mengubah data edisi dan memilih edisi aktif. Bab tetap dibentuk otomatis dari judul di teks halaman (dikoreksi lewat layar koreksi).
+- Tombol impor di panel ditunda; impor kitab tetap otomatis saat `sync:data`.
 
 - Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
 - Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `undetermined`.
