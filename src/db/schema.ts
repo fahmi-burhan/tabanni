@@ -95,10 +95,19 @@ CREATE TABLE IF NOT EXISTS answers (
   pdf_url         TEXT,
   tabanni_status  TEXT NOT NULL DEFAULT 'undetermined'
                   CHECK (tabanni_status IN ('tabanni', 'not_tabanni', 'undetermined')),
+  source_section  TEXT,
   fetched_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS answers_date_idx ON answers(gregorian_date);
+
+-- Kategori soal-jawab memakai daftar kategori yang sama dengan kitab (PRD §9).
+CREATE TABLE IF NOT EXISTS answer_categories (
+  answer_id   INTEGER NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  PRIMARY KEY (answer_id, category_id)
+);
+CREATE INDEX IF NOT EXISTS answer_categories_category_idx ON answer_categories(category_id);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS answers_fts USING fts5(
   search_text,

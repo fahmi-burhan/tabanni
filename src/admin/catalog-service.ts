@@ -17,12 +17,15 @@ export interface Category {
   name: string;
   description: string;
   book_count: number;
+  answer_count: number;
 }
 
 export function listCategoriesForAdmin(db: DB): Category[] {
   return db
     .prepare(
-      `SELECT c.id, c.name, c.description, (SELECT COUNT(*) FROM book_categories bc WHERE bc.category_id = c.id) AS book_count
+      `SELECT c.id, c.name, c.description,
+              (SELECT COUNT(*) FROM book_categories bc WHERE bc.category_id = c.id) AS book_count,
+              (SELECT COUNT(*) FROM answer_categories ac WHERE ac.category_id = c.id) AS answer_count
        FROM categories c ORDER BY c.name`,
     )
     .all() as Category[];

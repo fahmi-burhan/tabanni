@@ -180,6 +180,35 @@ describe("API admin", () => {
     });
     expect(await put.json()).toEqual({ changed: 2 });
     expect((await get("")).counts).toEqual({ tabanni: 1, not_tabanni: 2, undetermined: 0 });
+
+    // Kategori soal-jawab
+    const catId = Number(contentDb.prepare("INSERT INTO categories (name) VALUES ('usury')").run().lastInsertRowid);
+    const putCats = (body: unknown) =>
+      fetch(`${base}/admin/api/answers/categories`, {
+        method: "PUT",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await putCats({ ids: [1, 3] })).status).toBe(400);
+    expect(await (await putCats({ ids: [1, 3, 99], add: [catId] })).json()).toEqual({ changed: 2 });
+    expect(await (await putCats({ ids: [1, 3], add: [catId] })).json()).toEqual({ changed: 0 });
+    const byCat = await get(`?category=${catId}`);
+    expect(byCat.items.map((a: { id: number; categories: string[] }) => [a.id, a.categories])).toEqual([
+      [1, ["usury"]],
+      [3, ["usury"]],
+    ]);
+    expect((await get("?category=none")).items.map((a: { id: number }) => a.id)).toEqual([2]);
+    expect(await (await putCats({ ids: [3], remove: [catId] })).json()).toEqual({ changed: 1 });
+    expect((await get("?category=none")).total).toBe(2);
+    contentDb.prepare("UPDATE answers SET source_section = 'jurisprudence' WHERE id = 1").run();
+    const bySection = await get("?section=jurisprudence");
+    expect(bySection.items.map((a: { id: number; source_section: string }) => [a.id, a.source_section])).toEqual([
+      [1, "jurisprudence"],
+    ]);
+    expect(bySection.sections).toContainEqual({ section: "jurisprudence", count: 1 });
+    expect((await get("?section=x")).error).toBeDefined();
+    const cats = await (await fetch(`${base}/admin/api/categories`, { headers: { cookie } })).json();
+    expect(cats.find((c: { name: string }) => c.name === "usury")).toMatchObject({ answer_count: 1 });
     expect((await fetch(`${base}/admin/api/answers`)).status).toBe(401);
   });
 

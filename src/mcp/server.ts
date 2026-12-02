@@ -4,6 +4,7 @@ import type { DB } from "../db/connection.ts";
 import { TABANNI_STATUSES, BOOK_TYPES } from "../importer/book-metadata.ts";
 import { findVerse, getPage, listBooks, listCategories, NotFoundError, tableOfContents } from "../library/library.ts";
 import { getAnswer, searchAnswers } from "../answers/query.ts";
+import { SOURCE_SECTIONS } from "../answers/section.ts";
 import { search } from "../search/search.ts";
 
 export const VERSION = "0.1.0";
@@ -97,7 +98,9 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
     "list_categories",
     {
       title: "Daftar kategori",
-      description: "Menampilkan semua kategori bidang (mis. system of government) beserta deskripsi dan jumlah kitabnya.",
+      description:
+        "Menampilkan semua kategori bidang (mis. system of government) beserta deskripsi, jumlah kitab, dan jumlah soal-jawabnya. " +
+        "Kategori yang sama dipakai untuk kitab dan soal-jawab.",
       annotations: READ_ONLY,
     },
     async () => json(listCategories(db)),
@@ -202,22 +205,32 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
     {
       title: "Cari soal-jawab",
       description:
-        "Mencari kata kunci BAHASA ARAB di arsip soal-jawab (جواب سؤال) situs resmi. Hasil berisi id, judul, tanggal, cuplikan, dan source_url; " +
-        "buka teks utuhnya dengan get_answer.",
+        "Mencari kata kunci BAHASA ARAB di arsip soal-jawab (جواب سؤال) situs resmi. Hasil berisi id, judul, tanggal, kategori, " +
+        "bagian situs sumber (source_section), cuplikan, dan source_url; buka teks utuhnya dengan get_answer.",
       inputSchema: z.object({
         query: z.string().min(1).describe("Kata kunci bahasa Arab, mis. الكفاح السياسي"),
         year_from: z.number().int().min(1990).max(2100).optional().describe("Tahun Masehi paling awal."),
         year_to: z.number().int().min(1990).max(2100).optional().describe("Tahun Masehi paling akhir."),
+        category: z.string().optional().describe("Nama kategori persis seperti di list_categories."),
+        source_section: z
+          .enum(SOURCE_SECTIONS)
+          .optional()
+          .describe(
+            'Bagian situs sumber: "political" (soal politik), "jurisprudence" (soal fikih), "ideological" (soal pemikiran), ' +
+              '"general" (halaman soal-jawab umum, topik campuran), "other".',
+          ),
         tabanni_status: TabanniStatusInput,
         limit: z.number().int().min(1).max(30).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
       }),
       annotations: READ_ONLY,
     },
-    async ({ query, year_from, year_to, tabanni_status, limit }) => {
+    async ({ query, year_from, year_to, category, source_section, tabanni_status, limit }) => {
       const results = searchAnswers(db, query, {
         tabanniStatus: tabanni_status,
         yearFrom: year_from,
         yearTo: year_to,
+        category,
+        sourceSection: source_section,
         limit,
       });
       if (results.length === 0) {
@@ -235,7 +248,8 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
     {
       title: "Buka soal-jawab",
       description:
-        "Mengambil teks utuh satu soal-jawab: judul, tanggal Hijriah dan Masehi, tabanni_status, source_url, pertanyaan, jawaban, dan teks lengkap. " +
+        "Mengambil teks utuh satu soal-jawab: judul, tanggal Hijriah dan Masehi, tabanni_status, kategori, source_section, source_url, " +
+        "pertanyaan, jawaban, dan teks lengkap. " +
         "Kutip apa adanya dan sebutkan source_url.",
       inputSchema: z.object({ id: z.number().int().positive().describe("id dari search_answers.") }),
       annotations: READ_ONLY,

@@ -76,7 +76,7 @@ describe("server MCP tabanni", () => {
 
   it("list_categories dan list_books", async () => {
     expect((await call("list_categories")).data).toEqual([
-      { name: "system of government", description: "nizham al-hukm", book_count: 1 },
+      { name: "system of government", description: "nizham al-hukm", book_count: 1, answer_count: 0 },
     ]);
     const books = (await call("list_books", { category: "system of government" })).data;
     expect(books).toHaveLength(1);
@@ -121,8 +121,21 @@ describe("server MCP tabanni", () => {
     ).run();
     const { results } = (await call("search_answers", { query: "الشورى", year_from: 2019 })).data;
     expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ categories: [], source_section: null });
     const a = (await call("get_answer", { id: results[0].id })).data;
-    expect(a).toMatchObject({ source_url: "https://contoh/1.html", question: "ما الشورى؟" });
+    expect(a).toMatchObject({ source_url: "https://contoh/1.html", question: "ما الشورى؟", categories: [] });
+
+    db.prepare("INSERT INTO categories (name) VALUES ('consultation')").run();
+    db.prepare(
+      "INSERT INTO answer_categories (answer_id, category_id) SELECT ?, id FROM categories WHERE name = 'consultation'",
+    ).run(results[0].id);
+    db.prepare("UPDATE answers SET source_section = 'political' WHERE id = ?").run(results[0].id);
+    const byCat = (await call("search_answers", { query: "الشورى", category: "consultation", source_section: "political" })).data;
+    expect(byCat.results[0]).toMatchObject({ categories: ["consultation"], source_section: "political" });
+    expect((await call("search_answers", { query: "الشورى", category: "economy" })).data.results).toEqual([]);
+    expect((await call("search_answers", { query: "الشورى", source_section: "jurisprudence" })).data.results).toEqual([]);
+    const cats = (await call("list_categories", {})).data;
+    expect(cats.find((c: { name: string }) => c.name === "consultation")).toMatchObject({ answer_count: 1, book_count: 0 });
     expect((await call("get_answer", { id: 999 })).isError).toBe(true);
   });
 

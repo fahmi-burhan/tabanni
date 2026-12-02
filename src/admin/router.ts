@@ -8,7 +8,8 @@ import { z } from "zod";
 import type { DB } from "../db/connection.ts";
 import { checkSession, createSession, deleteSession, LoginLimiter, safeEqual, SESSION_TTL_DAYS, verifyPassword } from "./auth.ts";
 import { createToken, DEFAULT_DAILY_QUOTA, listLogs, listTokens, revokeToken, rotateToken, setQuota } from "../access/access.ts";
-import { getAnswer, setAnswerStatus } from "../answers/query.ts";
+import { changeAnswerCategories, getAnswer, setAnswerStatus } from "../answers/query.ts";
+import { SOURCE_SECTIONS } from "../answers/section.ts";
 import { BOOK_TYPES, TABANNI_STATUSES } from "../importer/book-metadata.ts";
 import { NotFoundError } from "../library/library.ts";
 import { listAnswersForAdmin } from "./answers-service.ts";
@@ -214,6 +215,8 @@ export function createAdminRouter(opts: AdminOptions): Router {
     status: z.enum(TABANNI_STATUSES).optional(),
     year: z.union([z.literal("none"), z.coerce.number().int().min(1900).max(2200)]).optional(),
     q: z.string().max(200).optional(),
+    category: z.union([z.literal("none"), z.coerce.number().int().positive()]).optional(),
+    section: z.enum(SOURCE_SECTIONS).optional(),
     page: z.coerce.number().int().min(1).optional(),
     per_page: z.coerce.number().int().min(1).max(200).optional(),
   });
@@ -235,6 +238,19 @@ export function createAdminRouter(opts: AdminOptions): Router {
     ids: z.array(z.number().int().positive()).min(1).max(1000),
     status: z.enum(TABANNI_STATUSES),
   });
+  const CategoriesBody = z
+    .object({
+      ids: z.array(z.number().int().positive()).min(1).max(1000),
+      add: z.array(z.number().int().positive()).max(100).default([]),
+      remove: z.array(z.number().int().positive()).max(100).default([]),
+    })
+    .refine((b) => b.add.length + b.remove.length > 0);
+  api.put("/answers/categories", requireAdmin, (req, res) => {
+    const body = CategoriesBody.safeParse(req.body);
+    if (!body.success) return void invalid(res);
+    res.json({ changed: changeAnswerCategories(opts.contentDb, body.data.ids, body.data) });
+  });
+
   api.put("/answers/status", requireAdmin, (req, res) => {
     const body = StatusBody.safeParse(req.body);
     if (!body.success) {

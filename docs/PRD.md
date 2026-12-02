@@ -123,8 +123,8 @@ Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sis
 | `search` | `query` **bahasa Arab**; `book`/`category`/`type`/`tabanni_status`/`limit` (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
 | `get_page` | `book`, `page` (halaman cetak, atau `pdf:<n>`) | teks satu halaman penuh + rujukan + status tabanni + status koreksi |
 | `find_verse` | `verse_text` (potongan lafaz ayat; nama surah:ayat menyusul) | tempat ayat itu dikutip di kitab |
-| `search_answers` | kata kunci Arab, rentang tahun, status tabanni (opsional) | judul, tanggal, status tabanni, potongan teks, URL |
-| `get_answer` | id | teks utuh + tanggal + status tabanni + URL sumber |
+| `search_answers` | kata kunci Arab, rentang tahun, kategori, bagian sumber, status tabanni (opsional) | judul, tanggal, status tabanni, kategori, bagian sumber, potongan teks, URL |
+| `get_answer` | id | teks utuh + tanggal + status tabanni + kategori + bagian sumber + URL sumber |
 
 Catatan:
 - Pencarian v1 hanya kata kunci bahasa Arab. Deskripsi alat meminta AI klien menerjemahkan pertanyaan berbahasa Indonesia ke kata kunci Arab sebelum memanggil `search`. Pencarian makna menyusul.
@@ -153,6 +153,7 @@ Implementasi (fase 5):
 - Panel admin (fase 6b, kitab): `/admin/kitab` (tab Kitab dan Kategori) dan `/admin/kitab/<slug>`. Ubah judul Arab, transliterasi, penulis, deskripsi, jenis, status tabanni, dan kategori; kelola kategori (tambah, ubah, hapus); ubah data edisi dan pilih edisi aktif. Slug tidak bisa diubah. Perubahan ini hanya ada di database VPS: `import <slug> --overwrite` akan menimpanya lagi dengan isi `book.json`. API: `GET/PUT /admin/api/books/:slug`, `GET/POST /admin/api/categories`, `PUT/DELETE /admin/api/categories/:id`, `PUT /admin/api/editions/:id`, `POST /admin/api/editions/:id/activate`.
 - Panel admin (fase 6b, daftar halaman): `/admin/koreksi/<slug>`. Semua halaman edisi aktif sebagai kartu (nomor cetak, nomor PDF, status, judul bab pertama di halaman itu, dan awal teksnya), dengan filter belum dikoreksi (bawaan), sudah dikoreksi, dan semua. Dibuka dari tombol "Daftar halaman" di layar Koreksi atau dari nama kitab di layar koreksi halaman. API: `GET /admin/api/books/:slug/pages`.
 - Layar koreksi (2026-12-03): bagian atas hanya judul kitab dan progress memanjang; navigasi halaman dan status ada di bilah bawah panel gambar, tombol "Tandai koreksi" (lalu otomatis ke halaman berikutnya yang belum) dan "Batalkan tanda" di bilah bawah panel transkripsi. Tombol Simpan dihapus karena teks tersimpan otomatis (1,5 detik setelah berhenti mengetik, sebelum pindah halaman, atau Ctrl+S). Di layar lebar area kerja pas setinggi layar; di layar sempit navigasi dan tombol tanda menjadi satu bilah yang menempel di bawah.
+- Kategori soal-jawab (2026-12-03): tabel `answer_categories` dan kolom `answers.source_section` (diisi otomatis dari URL saat database dibuka dan saat `import:answers`). Panel Soal-jawab: filter kategori (termasuk "belum berkategori") dan bagian sumber, "Beri kategori…"/"Lepas kategori…" untuk yang dicentang, dan chip kategori yang bisa diklik di panel baca. Tab Kategori menampilkan jumlah kitab dan soal-jawab. MCP: `search_answers` menerima `category` dan `source_section`; hasilnya dan `get_answer` menyertakan `categories` dan `source_section`; `list_categories` menyertakan `answer_count`. API: `PUT /admin/api/answers/categories` (`ids`, `add`, `remove`); `GET /admin/api/answers` menerima `category` dan `section`.
 - Tampilan HP (< 768px): bilah atas (logo, mode gelap, keluar) dan navigasi bawah 4 ikon; tabel token/log menjadi kartu; layar koreksi menampilkan satu panel dengan tombol Gambar/Teks (< 1024px). Gambar halaman bisa digeser dengan menyeret (kursor tangan), berguna saat diperbesar. Setiap layar baru dicek di lebar 375px.
 
 ## 9. Panel admin
@@ -168,6 +169,13 @@ Keputusan tahap 6b (2026-12-02):
 - Soal-jawab: tabel dengan filter (status, tahun, kata kunci Arab) dan centang untuk mengubah status beberapa item sekaligus; klik item untuk membaca teks utuh di panel samping.
 - Edisi dan kitab baru tetap dikirim lewat `sync:data`. Panel hanya mengubah data edisi dan memilih edisi aktif. Bab tetap dibentuk otomatis dari judul di teks halaman (dikoreksi lewat layar koreksi).
 - Tombol impor di panel ditunda; impor kitab tetap otomatis saat `sync:data`.
+
+Keputusan 2026-12-03:
+- Alamat panel tetap memakai slug kitab, bukan id: slug sama di laptop, VPS, folder, dan MCP, sedangkan id bergantung pada urutan impor.
+- Nama kategori tetap bahasa Inggris (kunci filter MCP yang mudah ditebak AI); deskripsinya ditulis dalam bahasa Indonesia.
+- Kategori soal-jawab memakai daftar kategori yang SAMA dengan kitab (tabel `answer_categories`, satu soal-jawab boleh beberapa kategori).
+- Bagian situs sumber disimpan sebagai `source_section` (diambil otomatis dari URL, jadi fakta sumber, bukan tebakan): `political` (political-questions), `jurisprudence` (jurisprudence-questions), `ideological` (ideological-questions), `general` (ameer-cmo-site), `other` (lainnya).
+- Pengisian kategori 817 soal-jawab: Claude boleh mengusulkan kategori, tetapi usulan baru berlaku setelah disetujui admin. Daftar kategori (taksonomi) tetap ditentukan admin.
 
 - Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
 - Mengisi status tabanni untuk soal-jawab, dengan daftar item yang masih `undetermined`.

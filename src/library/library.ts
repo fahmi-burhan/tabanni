@@ -13,14 +13,16 @@ export interface Category {
   name: string;
   description: string;
   book_count: number;
+  answer_count: number;
 }
 
 export function listCategories(db: DB): Category[] {
   return db
     .prepare(
-      `SELECT c.name, c.description, COUNT(bc.book_id) AS book_count
-       FROM categories c LEFT JOIN book_categories bc ON bc.category_id = c.id
-       GROUP BY c.id ORDER BY c.name`,
+      `SELECT c.name, c.description,
+              (SELECT COUNT(*) FROM book_categories bc WHERE bc.category_id = c.id) AS book_count,
+              (SELECT COUNT(*) FROM answer_categories ac WHERE ac.category_id = c.id) AS answer_count
+       FROM categories c ORDER BY c.name`,
     )
     .all() as Category[];
 }

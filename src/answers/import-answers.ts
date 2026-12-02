@@ -5,6 +5,7 @@
 import type { DB } from "../db/connection.ts";
 import { normalize } from "../text/normalize.ts";
 import { parseAnswerPage, parseGregorian, parseHijri, type IndexEntry } from "./parse.ts";
+import { sourceSection } from "./section.ts";
 import { loadRaw, type SkippedEntry } from "./store.ts";
 
 export interface AnswersImportResult {
@@ -16,13 +17,14 @@ export interface AnswersImportResult {
 export function importAnswers(db: DB, entries: IndexEntry[]): AnswersImportResult {
   const upsert = db.prepare(
     `INSERT INTO answers (source_url, title, question, answer, text, search_text, hijri_date, gregorian_date,
-                          index_date_text, pdf_url, fetched_at)
+                          index_date_text, pdf_url, source_section, fetched_at)
      VALUES (@source_url, @title, @question, @answer, @text, @search_text, @hijri_date, @gregorian_date,
-             @index_date_text, @pdf_url, datetime('now'))
+             @index_date_text, @pdf_url, @source_section, datetime('now'))
      ON CONFLICT(source_url) DO UPDATE SET
        title = excluded.title, question = excluded.question, answer = excluded.answer, text = excluded.text,
        search_text = excluded.search_text, hijri_date = excluded.hijri_date, gregorian_date = excluded.gregorian_date,
-       index_date_text = excluded.index_date_text, pdf_url = excluded.pdf_url, updated_at = datetime('now')`,
+       index_date_text = excluded.index_date_text, pdf_url = excluded.pdf_url,
+       source_section = excluded.source_section, updated_at = datetime('now')`,
   );
 
   const result: AnswersImportResult = { imported: 0, skipped: [], missingRaw: 0 };
@@ -49,6 +51,7 @@ export function importAnswers(db: DB, entries: IndexEntry[]): AnswersImportResul
         gregorian_date: parsed.gregorianDate ?? parseGregorian(entry.dateText),
         index_date_text: entry.dateText || null,
         pdf_url: parsed.pdfUrl,
+        source_section: sourceSection(entry.url),
       });
       result.imported++;
     }

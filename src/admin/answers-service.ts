@@ -4,6 +4,8 @@
  */
 import type { DB } from "../db/connection.ts";
 import { TABANNI_STATUSES, type TabanniStatus } from "../importer/book-metadata.ts";
+import { categoriesOf } from "../answers/query.ts";
+import type { SourceSection } from "../answers/section.ts";
 import { buildQuery } from "../search/search.ts";
 
 export interface AnswerListOptions {
@@ -12,6 +14,9 @@ export interface AnswerListOptions {
   year?: number | "none";
   /** Kata kunci Arab (minimal 3 huruf per kata). */
   q?: string;
+  /** id kategori, atau "none" untuk soal-jawab yang belum berkategori. */
+  category?: number | "none";
+  section?: SourceSection;
   page?: number;
   perPage?: number;
 }
@@ -22,6 +27,8 @@ export interface AnswerRow {
   hijri_date: string | null;
   gregorian_date: string | null;
   tabanni_status: TabanniStatus;
+  source_section: SourceSection | null;
+  categories: string[];
   source_url: string;
   snippet: string | null;
 }
@@ -34,6 +41,7 @@ export interface AnswerList {
   /** Jumlah per status untuk filter tahun/kata kunci yang sama (tanpa filter status). */
   counts: Record<TabanniStatus, number>;
   years: { year: string | null; count: number }[];
+  sections: { section: SourceSection | null; count: number }[];
 }
 
 export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): AnswerList {
@@ -48,7 +56,7 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
 
   const query = opts.q ? buildQuery(opts.q) : "";
   if (opts.q && !query) {
-    return { items: [], total: 0, page, per_page: perPage, counts: emptyCounts(), years: years(db) };
+    return { items: [], total: 0, page, per_page: perPage, counts: emptyCounts(), years: years(db), sections: sections(db) };
   }
   if (query) {
     from = "answers_fts JOIN answers a ON a.id = answers_fts.rowid";
@@ -61,6 +69,15 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
   else if (opts.year) {
     where.push("substr(a.gregorian_date, 1, 4) = ?");
     params.push(String(opts.year));
+  }
+  if (opts.category === "none") where.push("NOT EXISTS (SELECT 1 FROM answer_categories ac WHERE ac.answer_id = a.id)");
+  else if (opts.category) {
+    where.push("EXISTS (SELECT 1 FROM answer_categories ac WHERE ac.answer_id = a.id AND ac.category_id = ?)");
+    params.push(opts.category);
+  }
+  if (opts.section) {
+    where.push("a.source_section = ?");
+    params.push(opts.section);
   }
 
   const baseWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
@@ -77,14 +94,17 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
   }
   const fullWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const total = (db.prepare(`SELECT COUNT(*) AS n FROM ${from} ${fullWhere}`).get(...params) as { n: number }).n;
-  const items = db
+  const rows = db
     .prepare(
-      `SELECT a.id, a.title, a.hijri_date, a.gregorian_date, a.tabanni_status, a.source_url, ${snippet} AS snippet
+      `SELECT a.id, a.title, a.hijri_date, a.gregorian_date, a.tabanni_status, a.source_section, a.source_url,
+              ${snippet} AS snippet
        FROM ${from} ${fullWhere} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .all(...params, perPage, (page - 1) * perPage) as AnswerRow[];
+    .all(...params, perPage, (page - 1) * perPage) as Omit<AnswerRow, "categories">[];
+  const cats = categoriesOf(db, rows.map((r) => r.id));
+  const items = rows.map((r) => ({ ...r, categories: cats.get(r.id) ?? [] }));
 
-  return { items, total, page, per_page: perPage, counts, years: years(db) };
+  return { items, total, page, per_page: perPage, counts, years: years(db), sections: sections(db) };
 }
 
 function emptyCounts(): Record<TabanniStatus, number> {
@@ -98,4 +118,10 @@ function years(db: DB) {
        GROUP BY year ORDER BY year IS NULL, year DESC`,
     )
     .all() as { year: string | null; count: number }[];
+}
+
+function sections(db: DB) {
+  return db
+    .prepare("SELECT source_section AS section, COUNT(*) AS count FROM answers GROUP BY source_section ORDER BY count DESC")
+    .all() as { section: SourceSection | null; count: number }[];
 }
