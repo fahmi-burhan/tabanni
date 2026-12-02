@@ -209,66 +209,29 @@ onBeforeRouteLeave(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col">
+  <div class="flex min-h-screen flex-col lg:h-screen lg:min-h-0">
     <p v-if="loadError" class="p-8" role="alert" style="color: var(--chip-text)">{{ loadError }}</p>
 
     <template v-else-if="page">
+      <!-- Atas: judul kitab dan progress memanjang. Navigasi dan status ada di bilah bawah panel. -->
       <section
-        aria-label="Halaman yang sedang dikoreksi"
-        class="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-base-300 bg-base-100 px-4 pb-3.5 pt-4 sm:px-6"
+        aria-label="Kitab yang sedang dikoreksi"
+        class="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-base-300 bg-base-100 px-4 py-3 sm:px-6"
       >
-        <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5">
-          <div class="text-muted text-sm">
+        <div class="flex min-w-0 flex-[1_1_auto] flex-col gap-0.5 lg:max-w-[50%] lg:flex-none">
+          <div class="text-muted truncate text-sm">
             <RouterLink to="/koreksi" class="text-muted">Kitab</RouterLink> /
             <RouterLink :to="`/koreksi/${slug}`" class="text-muted" title="Daftar halaman">{{ page.book.alt_title ?? page.book.slug }}</RouterLink>
           </div>
-          <div dir="rtl" lang="ar" class="font-arabic text-right text-[22px] font-semibold">{{ page.book.title }}</div>
+          <div dir="rtl" lang="ar" class="font-arabic truncate text-right text-[22px] font-semibold">{{ page.book.title }}</div>
         </div>
-
-        <span
-          class="inline-flex items-center rounded-full px-3 py-1.5 text-sm font-bold"
-          :style="reviewed ? 'background: var(--ok-bg); color: var(--ok-text)' : 'background: var(--chip-bg); color: var(--chip-text)'"
-        >
-          {{ reviewed ? "Sudah dikoreksi" : "Belum dikoreksi" }}
-        </span>
-
-        <div role="group" aria-label="Navigasi halaman" class="flex items-center overflow-hidden rounded-lg border border-base-300 bg-base-100">
-          <RouterLink
-            v-if="page.previous_pdf !== null"
-            :to="`/koreksi/${slug}/${page.previous_pdf}`"
-            aria-label="Halaman sebelumnya"
-            class="flex h-11 w-11 items-center justify-center border-r border-base-300 text-primary"
+        <div class="flex min-w-[240px] flex-[1_1_280px] items-center gap-3">
+          <span
+            class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold lg:hidden"
+            :style="reviewed ? 'background: var(--ok-bg); color: var(--ok-text)' : 'background: var(--chip-bg); color: var(--chip-text)'"
           >
-            <ChevronLeft :size="18" aria-hidden="true" />
-          </RouterLink>
-          <span v-else class="flex h-11 w-11 items-center justify-center border-r border-base-300 opacity-30" aria-hidden="true">
-            <ChevronLeft :size="18" />
+            {{ reviewed ? "Sudah dikoreksi" : "Belum dikoreksi" }}
           </span>
-          <form class="flex items-center" @submit.prevent="goJump">
-            <label for="lompat" class="text-muted pl-3 pr-2 text-sm">Hal.</label>
-            <input
-              id="lompat"
-              v-model="jump"
-              inputmode="numeric"
-              class="h-8 w-12 rounded-md border border-base-300 bg-base-200 text-center font-bold"
-              :placeholder="page.printed_page ?? '–'"
-            />
-          </form>
-          <span class="text-muted pl-2 pr-3 text-sm">PDF {{ page.pdf_page }} / {{ page.page_count }}</span>
-          <RouterLink
-            v-if="page.next_pdf !== null"
-            :to="`/koreksi/${slug}/${page.next_pdf}`"
-            aria-label="Halaman berikutnya"
-            class="flex h-11 w-11 items-center justify-center border-l border-base-300 text-primary"
-          >
-            <ChevronRight :size="18" aria-hidden="true" />
-          </RouterLink>
-          <span v-else class="flex h-11 w-11 items-center justify-center border-l border-base-300 opacity-30" aria-hidden="true">
-            <ChevronRight :size="18" />
-          </span>
-        </div>
-
-        <div class="flex flex-[1_1_100%] items-center gap-3">
           <div
             class="h-1.5 flex-1 overflow-hidden rounded-full bg-base-300"
             role="img"
@@ -280,7 +243,7 @@ onBeforeRouteLeave(async () => {
         </div>
       </section>
 
-      <p v-if="notice" class="mx-4 mt-3 sm:mx-6 rounded-lg px-4 py-2 text-sm" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
+      <p v-if="notice" class="mx-4 mt-3 rounded-lg px-4 py-2 text-sm sm:mx-6" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
         {{ notice }}
       </p>
 
@@ -302,10 +265,16 @@ onBeforeRouteLeave(async () => {
         </button>
       </div>
 
-      <main class="grid flex-1 gap-4 px-4 pb-5 pt-4 sm:px-6 lg:grid-cols-2">
+      <!--
+        Layar lebar: dua kolom pas setinggi layar; baris kedua berisi bilah bawah tiap panel.
+        Layar sempit: satu panel, dan bilah bawah menjadi satu bilah yang menempel di bawah layar.
+      -->
+      <main
+        class="flex flex-1 flex-col gap-4 px-4 pt-4 sm:px-6 lg:grid lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-x-4 lg:gap-y-0 lg:pb-5"
+      >
         <section
           aria-label="Gambar asli"
-          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100"
+          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100 lg:col-start-1 lg:row-start-1 lg:rounded-b-none"
           :class="mobilePane === 'image' ? '' : 'max-lg:hidden'"
         >
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-base-300 px-3 py-2">
@@ -325,7 +294,7 @@ onBeforeRouteLeave(async () => {
           </div>
           <div
             ref="viewer"
-            class="h-[calc(100vh-260px)] min-h-[480px] select-none overflow-auto p-4"
+            class="h-[calc(100dvh-330px)] min-h-[420px] select-none overflow-auto p-4 lg:h-auto lg:min-h-0 lg:flex-1"
             :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
             style="background: var(--img-bg)"
             title="Seret untuk menggeser gambar"
@@ -347,7 +316,7 @@ onBeforeRouteLeave(async () => {
 
         <section
           aria-label="Transkripsi"
-          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100"
+          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100 lg:col-start-2 lg:row-start-1 lg:rounded-b-none"
           :class="mobilePane === 'text' ? '' : 'max-lg:hidden'"
         >
           <div class="flex flex-wrap items-center gap-1.5 border-b border-base-300 px-3 py-2">
@@ -364,7 +333,11 @@ onBeforeRouteLeave(async () => {
             >
               {{ m.label }}
             </button>
-            <span class="text-muted ml-auto flex items-center gap-1.5 text-sm" role="status">
+            <span
+              class="text-muted ml-auto flex items-center gap-1.5 text-sm"
+              role="status"
+              title="Tersimpan otomatis setelah berhenti mengetik. Ctrl+S untuk menyimpan saat itu juga."
+            >
               <LoaderCircle v-if="saveState === 'saving'" :size="14" class="animate-spin" aria-hidden="true" />
               <template v-if="saveState === 'saving'">Menyimpan…</template>
               <template v-else-if="saveState === 'error'"><span style="color: var(--chip-text)">{{ saveMessage }}</span></template>
@@ -379,19 +352,84 @@ onBeforeRouteLeave(async () => {
             dir="rtl"
             lang="ar"
             spellcheck="false"
-            class="h-[calc(100vh-320px)] min-h-[420px] w-full flex-1 resize-none bg-base-100 px-4 py-5 font-arabic text-[21px] leading-[2.1] text-base-content focus:outline-none sm:px-6"
+            class="h-[calc(100dvh-330px)] min-h-[420px] w-full resize-none bg-base-100 px-4 py-5 font-arabic text-[21px] leading-[2.1] text-base-content focus:outline-none sm:px-6 lg:h-auto lg:min-h-0 lg:flex-1"
           />
-          <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-base-300 bg-base-200 p-3">
-            <span class="text-muted mr-auto text-sm max-sm:hidden">Ctrl+S simpan · Ctrl+Enter tandai &amp; lanjut</span>
-            <button v-if="reviewed" type="button" class="btn btn-ghost min-h-11 gap-2" @click="unmark">
-              <Undo2 :size="16" aria-hidden="true" />Batalkan tanda
+        </section>
+
+        <!-- Bilah bawah: di layar lebar terbelah ke bawah tiap panel (lg:contents), di layar sempit menempel di bawah layar. -->
+        <div
+          class="max-lg:sticky max-lg:bottom-16 max-lg:z-10 max-lg:-mx-4 max-lg:mt-auto max-lg:flex max-lg:items-center max-lg:gap-2 max-lg:border-t max-lg:border-base-300 max-lg:bg-base-100 max-lg:px-4 max-lg:py-2 sm:max-lg:-mx-6 sm:max-lg:px-6 md:max-lg:bottom-0 lg:contents"
+        >
+          <div
+            class="flex items-center gap-3 lg:col-start-1 lg:row-start-2 lg:min-h-16 lg:rounded-b-box lg:border lg:border-t-0 lg:border-base-300 lg:bg-base-200 lg:px-3"
+          >
+            <div role="group" aria-label="Navigasi halaman" class="flex items-center overflow-hidden rounded-lg border border-base-300 bg-base-100">
+              <RouterLink
+                v-if="page.previous_pdf !== null"
+                :to="`/koreksi/${slug}/${page.previous_pdf}`"
+                aria-label="Halaman sebelumnya"
+                class="flex h-11 w-11 items-center justify-center border-r border-base-300 text-primary"
+              >
+                <ChevronLeft :size="18" aria-hidden="true" />
+              </RouterLink>
+              <span v-else class="flex h-11 w-11 items-center justify-center border-r border-base-300 opacity-30" aria-hidden="true">
+                <ChevronLeft :size="18" />
+              </span>
+              <form class="flex items-center" @submit.prevent="goJump">
+                <label for="lompat" class="text-muted pl-3 pr-2 text-sm">Hal.</label>
+                <input
+                  id="lompat"
+                  v-model="jump"
+                  inputmode="numeric"
+                  class="h-8 w-12 rounded-md border border-base-300 bg-base-200 text-center font-bold"
+                  :placeholder="page.printed_page ?? '–'"
+                />
+              </form>
+              <span class="text-muted pl-2 pr-3 text-sm max-sm:hidden">PDF {{ page.pdf_page }} / {{ page.page_count }}</span>
+              <span class="w-2 sm:hidden" aria-hidden="true" />
+              <RouterLink
+                v-if="page.next_pdf !== null"
+                :to="`/koreksi/${slug}/${page.next_pdf}`"
+                aria-label="Halaman berikutnya"
+                class="flex h-11 w-11 items-center justify-center border-l border-base-300 text-primary"
+              >
+                <ChevronRight :size="18" aria-hidden="true" />
+              </RouterLink>
+              <span v-else class="flex h-11 w-11 items-center justify-center border-l border-base-300 opacity-30" aria-hidden="true">
+                <ChevronRight :size="18" />
+              </span>
+            </div>
+            <span
+              class="inline-flex items-center rounded-full px-3 py-1.5 text-sm font-bold max-lg:hidden"
+              :style="reviewed ? 'background: var(--ok-bg); color: var(--ok-text)' : 'background: var(--chip-bg); color: var(--chip-text)'"
+            >
+              {{ reviewed ? "Sudah dikoreksi" : "Belum dikoreksi" }}
+            </span>
+          </div>
+
+          <div
+            class="flex items-center justify-end gap-2 max-lg:ml-auto lg:col-start-2 lg:row-start-2 lg:min-h-16 lg:rounded-b-box lg:border lg:border-t-0 lg:border-base-300 lg:bg-base-200 lg:px-3"
+          >
+            <button
+              v-if="reviewed"
+              type="button"
+              class="btn btn-ghost min-h-11 gap-2 max-sm:w-11 max-sm:p-0"
+              aria-label="Batalkan tanda koreksi"
+              title="Kembalikan status halaman ini ke belum dikoreksi"
+              @click="unmark"
+            >
+              <Undo2 :size="16" aria-hidden="true" /><span class="max-sm:hidden">Batalkan tanda</span>
             </button>
-            <button type="button" class="btn min-h-11 border-base-300 bg-base-100 text-primary hover:bg-base-200" @click="save()">Simpan</button>
-            <button type="button" class="btn btn-primary min-h-11 gap-2" @click="markAndNext">
-              <Check :size="18" aria-hidden="true" />{{ reviewed ? "Simpan & ke berikutnya" : "Tandai dikoreksi & lanjut" }}
+            <button
+              type="button"
+              class="btn btn-primary min-h-11 gap-2"
+              title="Tandai sudah dikoreksi, lalu buka halaman berikutnya yang belum dikoreksi (Ctrl+Enter)"
+              @click="markAndNext"
+            >
+              <Check :size="18" aria-hidden="true" />Tandai koreksi
             </button>
           </div>
-        </section>
+        </div>
       </main>
     </template>
 
