@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, MoveHorizontal, Undo2, ZoomIn, ZoomOut } from "lucide-vue-next";
+import { Check, ChevronLeft, ChevronRight, Image as ImageIcon, LoaderCircle, MoveHorizontal, Type, Undo2, ZoomIn, ZoomOut } from "lucide-vue-next";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router";
 import { api, ApiError, imageUrl, type Page } from "../api";
@@ -18,6 +18,8 @@ const jump = ref("");
 const zoom = ref(100);
 const fitWidth = ref(true);
 const textarea = ref<HTMLTextAreaElement | null>(null);
+/** Layar sempit (< lg): hanya satu panel yang tampil, dipilih dengan tombol Gambar/Teks. */
+const mobilePane = ref<"image" | "text">("text");
 
 const dirty = computed(() => page.value !== null && text.value !== savedText.value);
 const reviewed = computed(() => page.value?.review_status === "reviewed");
@@ -188,7 +190,7 @@ onBeforeRouteLeave(async () => {
     <template v-else-if="page">
       <section
         aria-label="Halaman yang sedang dikoreksi"
-        class="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-base-300 bg-base-100 px-6 pb-3.5 pt-4"
+        class="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-base-300 bg-base-100 px-4 pb-3.5 pt-4 sm:px-6"
       >
         <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5">
           <div class="text-muted text-sm">
@@ -252,13 +254,35 @@ onBeforeRouteLeave(async () => {
         </div>
       </section>
 
-      <p v-if="notice" class="mx-6 mt-3 rounded-lg px-4 py-2 text-sm" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
+      <p v-if="notice" class="mx-4 mt-3 sm:mx-6 rounded-lg px-4 py-2 text-sm" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
         {{ notice }}
       </p>
 
-      <main class="grid flex-1 gap-4 px-6 pb-5 pt-4 lg:grid-cols-2">
-        <section aria-label="Gambar asli" class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100">
-          <div class="flex items-center justify-between gap-3 border-b border-base-300 px-3 py-2">
+      <div role="tablist" aria-label="Tampilkan panel" class="mx-4 mt-3 grid grid-cols-2 overflow-hidden rounded-lg border border-base-300 sm:mx-6 lg:hidden">
+        <button
+          v-for="p in [
+            { key: 'image', label: 'Gambar', icon: ImageIcon },
+            { key: 'text', label: 'Teks', icon: Type },
+          ] as const"
+          :key="p.key"
+          type="button"
+          role="tab"
+          :aria-selected="mobilePane === p.key"
+          class="flex min-h-11 items-center justify-center gap-2 text-sm"
+          :class="mobilePane === p.key ? 'bg-primary font-bold text-primary-content' : 'bg-base-100'"
+          @click="mobilePane = p.key"
+        >
+          <component :is="p.icon" :size="16" aria-hidden="true" />{{ p.label }}
+        </button>
+      </div>
+
+      <main class="grid flex-1 gap-4 px-4 pb-5 pt-4 sm:px-6 lg:grid-cols-2">
+        <section
+          aria-label="Gambar asli"
+          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100"
+          :class="mobilePane === 'image' ? '' : 'max-lg:hidden'"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-base-300 px-3 py-2">
             <span class="font-bold">Gambar asli</span>
             <div class="flex items-center gap-1">
               <button type="button" class="btn btn-ghost btn-sm h-9 w-9 p-0" aria-label="Perkecil gambar" @click="zoomBy(-20)">
@@ -284,7 +308,11 @@ onBeforeRouteLeave(async () => {
           </div>
         </section>
 
-        <section aria-label="Transkripsi" class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100">
+        <section
+          aria-label="Transkripsi"
+          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100"
+          :class="mobilePane === 'text' ? '' : 'max-lg:hidden'"
+        >
           <div class="flex flex-wrap items-center gap-1.5 border-b border-base-300 px-3 py-2">
             <label for="teks" class="mr-2 font-bold">Transkripsi</label>
             <button
@@ -314,10 +342,10 @@ onBeforeRouteLeave(async () => {
             dir="rtl"
             lang="ar"
             spellcheck="false"
-            class="h-[calc(100vh-320px)] min-h-[420px] w-full flex-1 resize-none bg-base-100 px-6 py-5 font-arabic text-[21px] leading-[2.1] text-base-content focus:outline-none"
+            class="h-[calc(100vh-320px)] min-h-[420px] w-full flex-1 resize-none bg-base-100 px-4 py-5 font-arabic text-[21px] leading-[2.1] text-base-content focus:outline-none sm:px-6"
           />
           <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-base-300 bg-base-200 p-3">
-            <span class="text-muted mr-auto text-sm">Ctrl+S simpan · Ctrl+Enter tandai &amp; lanjut</span>
+            <span class="text-muted mr-auto text-sm max-sm:hidden">Ctrl+S simpan · Ctrl+Enter tandai &amp; lanjut</span>
             <button v-if="reviewed" type="button" class="btn btn-ghost min-h-11 gap-2" @click="unmark">
               <Undo2 :size="16" aria-hidden="true" />Batalkan tanda
             </button>

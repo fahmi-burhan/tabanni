@@ -22,7 +22,7 @@ const statusLabel: Record<string, string> = { tabanni: "tabanni", not_tabanni: "
 </script>
 
 <template>
-  <main class="flex flex-col gap-5 p-6 md:p-8">
+  <main class="flex flex-col gap-5 p-4 sm:p-6 md:p-8">
     <header>
       <h1 class="text-2xl font-bold">Koreksi halaman</h1>
       <p class="text-muted">Pilih kitab, lalu lanjutkan dari halaman pertama yang belum dikoreksi.</p>

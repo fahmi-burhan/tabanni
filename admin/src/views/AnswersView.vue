@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, FileText, LoaderCircle, Search
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, STATUS_LABEL, type Answer, type AnswerList, type TabanniStatus } from "../api";
+import { statusChipStyle } from "../ui";
 
 const route = useRoute();
 const router = useRouter();
@@ -156,30 +157,24 @@ const formatDate = (iso: string | null) =>
 /** Potongan hasil pencarian: bagian di antara [ ] ditebalkan. */
 const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit: part.startsWith("["), text: part.replace(/^\[|\]$/g, "") }));
 
-const chipStyle = (s: TabanniStatus) =>
-  s === "tabanni"
-    ? "background: var(--ok-bg); color: var(--ok-text)"
-    : s === "undetermined"
-      ? "background: var(--chip-bg); color: var(--chip-text)"
-      : "background: var(--color-base-300); color: var(--muted)";
 </script>
 
 <template>
   <div class="flex min-h-screen flex-col">
-    <header class="flex flex-col gap-4 border-b border-base-300 bg-base-100 px-6 pb-4 pt-5">
+    <header class="flex flex-col gap-4 border-b border-base-300 bg-base-100 px-4 pb-4 pt-5 sm:px-6">
       <div>
         <h1 class="text-2xl font-bold">Soal-jawab</h1>
         <p class="text-muted">Tentukan status tabanni tiap soal-jawab. Yang belum ditentukan tidak ikut dicari oleh MCP.</p>
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Saring menurut status" class="flex overflow-hidden rounded-lg border border-base-300">
+        <div role="group" aria-label="Saring menurut status" class="flex flex-wrap gap-2">
           <button
             v-for="s in ['all', ...STATUSES]"
             :key="s"
             type="button"
-            class="flex min-h-11 items-center gap-2 border-r border-base-300 px-3.5 text-sm last:border-r-0"
-            :class="statusParam === s ? 'bg-primary font-bold text-primary-content' : 'bg-base-100 hover:bg-base-200'"
+            class="flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm"
+            :class="statusParam === s ? 'border-primary bg-primary font-bold text-primary-content' : 'border-base-300 bg-base-100 hover:bg-base-200'"
             :aria-pressed="statusParam === s"
             @click="setQuery({ status: s, page: 1 })"
           >
@@ -229,12 +224,12 @@ const chipStyle = (s: TabanniStatus) =>
       </div>
     </header>
 
-    <p v-if="notice && activeId === null" class="mx-6 mt-3 rounded-lg px-4 py-2 text-sm" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
+    <p v-if="notice && activeId === null" class="mx-4 mt-3 sm:mx-6 rounded-lg px-4 py-2 text-sm" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
       {{ notice }}
     </p>
-    <p v-if="error" class="mx-6 mt-3" role="alert" style="color: var(--chip-text)">{{ error }}</p>
+    <p v-if="error" class="mx-4 mt-3 sm:mx-6" role="alert" style="color: var(--chip-text)">{{ error }}</p>
 
-    <main class="grid flex-1 items-start gap-4 px-6 pb-6 pt-4" :class="activeId !== null ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : ''">
+    <main class="grid flex-1 items-start gap-4 px-4 pb-6 pt-4 sm:px-6" :class="activeId !== null ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : ''">
       <!-- Daftar -->
       <section aria-label="Daftar soal-jawab" class="flex flex-col overflow-hidden rounded-box border border-base-300 bg-base-100">
         <div class="flex min-h-14 flex-wrap items-center gap-3 border-b border-base-300 px-4 py-2" :class="selected.length ? 'bg-base-200' : ''">
@@ -295,7 +290,7 @@ const chipStyle = (s: TabanniStatus) =>
               </span>
               <span class="flex flex-wrap items-center gap-2 text-sm">
                 <span class="text-muted">{{ formatDate(a.gregorian_date) }}</span>
-                <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" :style="chipStyle(a.tabanni_status)">{{ STATUS_LABEL[a.tabanni_status] }}</span>
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" :style="statusChipStyle(a.tabanni_status)">{{ STATUS_LABEL[a.tabanni_status] }}</span>
               </span>
             </button>
           </li>
@@ -325,7 +320,7 @@ const chipStyle = (s: TabanniStatus) =>
         <div class="flex items-center gap-2 border-b border-base-300 px-4 py-2">
           <FileText :size="16" class="text-muted" aria-hidden="true" />
           <span class="font-bold">Isi soal-jawab</span>
-          <span v-if="active" class="rounded-full px-2.5 py-0.5 text-xs font-bold" :style="chipStyle(active.tabanni_status)">
+          <span v-if="active" class="rounded-full px-2.5 py-0.5 text-xs font-bold" :style="statusChipStyle(active.tabanni_status)">
             {{ STATUS_LABEL[active.tabanni_status] }}
           </span>
           <button type="button" class="btn btn-ghost btn-sm ml-auto h-11 w-11 p-0" aria-label="Tutup panel" @click="closeReader">

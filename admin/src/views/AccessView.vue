@@ -169,7 +169,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="flex flex-col gap-5 p-6 md:p-8">
+  <main class="flex flex-col gap-5 p-4 sm:p-6 md:p-8">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold">Akses &amp; token</h1>
@@ -262,7 +262,50 @@ onMounted(() => {
       </div>
 
       <p v-if="!visibleTokens.length" class="text-muted px-4 py-8 text-center">Belum ada token aktif. Klik "Buat token".</p>
-      <div v-else class="overflow-x-auto">
+      <ul v-if="visibleTokens.length" class="divide-y divide-base-300 md:hidden">
+        <li v-for="t in visibleTokens" :key="t.id" class="flex flex-col gap-2.5 px-4 py-4" :class="t.is_active === 1 ? '' : 'opacity-60'">
+          <div>
+            <div class="font-bold">{{ t.name }}</div>
+            <div class="text-muted text-sm">
+              #{{ t.id }} · dibuat {{ localTime(t.created_at) }}
+              <template v-if="t.revoked_at"><br />dicabut {{ localTime(t.revoked_at) }}</template>
+            </div>
+          </div>
+          <form v-if="editingQuota === t.id" class="flex items-center gap-2" @submit.prevent="saveQuota(t)">
+            <label :for="`kuota-m-${t.id}`" class="text-sm">Kuota/hari</label>
+            <input :id="`kuota-m-${t.id}`" v-model.number="quotaDraft" type="number" min="0" max="100000" class="input h-11 w-24 border-base-300" />
+            <button type="submit" class="btn btn-primary min-h-11" :disabled="busy">Simpan</button>
+            <button type="button" class="btn btn-ghost min-h-11 w-11 p-0" aria-label="Batal ubah kuota" @click="editingQuota = null">
+              <X :size="16" aria-hidden="true" />
+            </button>
+          </form>
+          <div v-else>
+            <div class="flex items-center gap-2 text-sm">
+              <span>Hari ini <span class="tabular-nums font-bold">{{ t.calls_today }} / {{ t.daily_quota }}</span></span>
+              <span class="text-muted">· total {{ t.calls_total }}</span>
+            </div>
+            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-base-300" aria-hidden="true">
+              <div class="h-1.5" :class="usagePercent(t) >= 90 ? 'bg-warning' : 'bg-primary'" :style="{ width: `${usagePercent(t)}%` }" />
+            </div>
+            <div class="text-muted mt-1.5 text-sm">Terakhir dipakai {{ localTime(t.last_used_at) }}</div>
+          </div>
+          <div class="flex flex-wrap gap-1">
+            <button type="button" class="btn btn-ghost btn-sm min-h-11 gap-1.5" @click="showLogsFor(t)">
+              <ScrollText :size="16" aria-hidden="true" />Log
+            </button>
+            <template v-if="t.is_active === 1">
+              <button type="button" class="btn btn-ghost btn-sm min-h-11" @click="editQuota(t)">Ubah kuota</button>
+              <button type="button" class="btn btn-ghost btn-sm min-h-11 gap-1.5" :disabled="busy" @click="ask('rotate', t)">
+                <RefreshCw :size="16" aria-hidden="true" />Ganti
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm min-h-11" style="color: var(--chip-text)" :disabled="busy" @click="ask('revoke', t)">
+                Cabut
+              </button>
+            </template>
+          </div>
+        </li>
+      </ul>
+      <div v-if="visibleTokens.length" class="overflow-x-auto max-md:hidden">
         <table class="table">
           <thead>
             <tr class="text-muted">
@@ -355,17 +398,17 @@ onMounted(() => {
         <ScrollText :size="18" class="text-muted" aria-hidden="true" />
         <h2 id="judul-log" class="font-bold">Log pemakaian</h2>
         <span class="text-muted text-sm">{{ logTotal }} panggilan</span>
-        <div class="ml-auto flex flex-wrap gap-2">
-          <label class="flex items-center gap-2 text-sm">
+        <div class="flex w-full flex-wrap gap-2 md:ml-auto md:w-auto">
+          <label class="flex flex-[1_1_160px] items-center gap-2 text-sm md:flex-none">
             <span class="text-muted">Pemegang</span>
-            <select v-model="logToken" class="select select-sm h-11 min-h-11 w-48 border-base-300">
+            <select v-model="logToken" class="select select-sm h-11 min-h-11 w-full border-base-300 md:w-48">
               <option value="">Semua</option>
               <option v-for="t in tokens" :key="t.id" :value="t.id">#{{ t.id }} {{ t.name }}</option>
             </select>
           </label>
-          <label class="flex items-center gap-2 text-sm">
+          <label class="flex flex-[1_1_140px] items-center gap-2 text-sm md:flex-none">
             <span class="text-muted">Hasil</span>
-            <select v-model="logStatus" class="select select-sm h-11 min-h-11 w-36 border-base-300">
+            <select v-model="logStatus" class="select select-sm h-11 min-h-11 w-full border-base-300 md:w-36">
               <option value="">Semua</option>
               <option v-for="(v, k) in LOG_STATUS" :key="k" :value="k">{{ v.label }}</option>
             </select>
@@ -374,7 +417,19 @@ onMounted(() => {
       </div>
 
       <p v-if="!logs.length" class="text-muted px-4 py-8 text-center">Belum ada panggilan.</p>
-      <div v-else class="overflow-x-auto">
+      <ul v-if="logs.length" class="divide-y divide-base-300 md:hidden">
+        <li v-for="l in logs" :key="l.id" class="flex flex-col gap-1 px-4 py-3">
+          <div class="flex items-center justify-between gap-2">
+            <code class="text-sm font-bold">{{ l.tool }}</code>
+            <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold" :style="LOG_STATUS[l.status].style">
+              {{ LOG_STATUS[l.status].label }}
+            </span>
+          </div>
+          <div class="text-muted text-sm">{{ l.token_name }} · {{ localTime(l.created_at) }}</div>
+          <code v-if="l.args" dir="ltr" class="block truncate text-sm" :title="l.args">{{ l.args }}</code>
+        </li>
+      </ul>
+      <div v-if="logs.length" class="overflow-x-auto max-md:hidden">
         <table class="table">
           <thead>
             <tr class="text-muted">
@@ -416,7 +471,7 @@ onMounted(() => {
     </section>
 
     <!-- Konfirmasi cabut/ganti -->
-    <dialog ref="confirmDialog" class="modal" aria-labelledby="judul-konfirmasi" @close="pending = null">
+    <dialog ref="confirmDialog" class="modal modal-bottom sm:modal-middle" aria-labelledby="judul-konfirmasi" @close="pending = null">
       <div v-if="pending" class="modal-box flex flex-col gap-3">
         <h2 id="judul-konfirmasi" class="text-lg font-bold">
           {{ pending.kind === "revoke" ? "Cabut" : "Ganti" }} token {{ pending.token.name }}?

@@ -8,10 +8,10 @@ import { markSignedIn } from "../router";
 const router = useRouter();
 
 const nav = [
-  { to: "/koreksi", label: "Koreksi", icon: PenLine },
-  { to: "/kitab", label: "Kitab", icon: BookOpen },
-  { to: "/soal-jawab", label: "Soal-jawab", icon: MessageSquare },
-  { to: "/akses", label: "Akses & token", icon: KeyRound },
+  { to: "/koreksi", label: "Koreksi", short: "Koreksi", icon: PenLine },
+  { to: "/kitab", label: "Kitab", short: "Kitab", icon: BookOpen },
+  { to: "/soal-jawab", label: "Soal-jawab", short: "Soal-jawab", icon: MessageSquare },
+  { to: "/akses", label: "Akses & token", short: "Akses", icon: KeyRound },
 ];
 
 async function logout() {
@@ -22,9 +22,45 @@ async function logout() {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-wrap md:flex-nowrap">
+  <div class="flex min-h-screen flex-col md:flex-row">
+    <!-- HP: bilah atas (logo, mode gelap, keluar) + navigasi bawah -->
+    <header class="sticky top-0 z-20 flex h-14 items-center gap-1 bg-neutral px-3 text-neutral-content md:hidden">
+      <BookOpen :size="22" class="shrink-0 text-white" aria-hidden="true" />
+      <span class="ml-2 font-display text-xl font-semibold text-white">tabanni</span>
+      <span class="ml-1.5 text-sm" style="color: var(--side-muted)">admin</span>
+      <button
+        type="button"
+        class="ml-auto flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/10"
+        :aria-label="dark ? 'Mode terang' : 'Mode gelap'"
+        @click="dark = !dark"
+      >
+        <Sun v-if="dark" :size="20" aria-hidden="true" />
+        <Moon v-else :size="20" aria-hidden="true" />
+      </button>
+      <button type="button" class="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/10" aria-label="Keluar" @click="logout">
+        <LogOut :size="20" aria-hidden="true" />
+      </button>
+    </header>
+    <nav
+      aria-label="Menu utama"
+      class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-white/10 bg-neutral pb-[env(safe-area-inset-bottom)] text-neutral-content md:hidden"
+    >
+      <RouterLink
+        v-for="item in nav"
+        :key="item.to"
+        :to="item.to"
+        class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs no-underline"
+        :class="$route.path.startsWith(item.to) ? 'font-bold text-white' : ''"
+        :style="$route.path.startsWith(item.to) ? 'background: var(--side-active)' : ''"
+        :aria-current="$route.path.startsWith(item.to) ? 'page' : undefined"
+      >
+        <component :is="item.icon" :size="20" aria-hidden="true" />
+        {{ item.short }}
+      </RouterLink>
+    </nav>
+
     <aside
-      class="flex shrink-0 flex-col gap-5 bg-neutral px-3 py-4 text-neutral-content max-md:w-full max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-2"
+      class="hidden shrink-0 flex-col gap-5 bg-neutral px-3 py-4 text-neutral-content md:sticky md:top-0 md:flex md:h-screen"
       :class="collapsed ? 'md:w-[76px]' : 'md:w-[260px]'"
       aria-label="Navigasi samping"
     >
@@ -36,7 +72,7 @@ async function logout() {
         </template>
       </div>
 
-      <nav aria-label="Menu utama" class="flex flex-col gap-1 max-md:flex-row max-md:flex-wrap">
+      <nav aria-label="Menu utama" class="flex flex-col gap-1">
         <RouterLink
           v-for="item in nav"
           :key="item.to"
@@ -52,7 +88,7 @@ async function logout() {
         </RouterLink>
       </nav>
 
-      <div class="mt-auto flex flex-col gap-1 max-md:mt-0 max-md:ml-auto max-md:flex-row">
+      <div class="mt-auto flex flex-col gap-1">
         <button
           type="button"
           class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3.5 text-left transition-colors hover:bg-white/10"
@@ -66,7 +102,7 @@ async function logout() {
         </button>
         <button
           type="button"
-          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3.5 text-left transition-colors hover:bg-white/10 max-md:hidden"
+          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3.5 text-left transition-colors hover:bg-white/10"
           :aria-label="collapsed ? 'Lebarkan menu' : 'Perkecil menu'"
           :title="collapsed ? 'Lebarkan menu' : 'Perkecil menu'"
           :aria-expanded="!collapsed"
@@ -89,7 +125,7 @@ async function logout() {
       </div>
     </aside>
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div class="flex min-w-0 flex-1 flex-col max-md:pb-16">
       <slot />
     </div>
   </div>
