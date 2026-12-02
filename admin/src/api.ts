@@ -97,6 +97,37 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return str ? `?${str}` : "";
 };
 
+export interface TokenSummary {
+  id: number;
+  name: string;
+  daily_quota: number;
+  is_active: number;
+  created_at: string;
+  revoked_at: string | null;
+  calls_today: number;
+  calls_total: number;
+  last_used_at: string | null;
+}
+
+export interface IssuedToken {
+  id: number;
+  token: string;
+  web_url: string;
+  app_url: string;
+}
+
+export type LogStatus = "ok" | "error" | "quota_exceeded";
+
+export interface AccessLog {
+  id: number;
+  token_id: number;
+  token_name: string;
+  tool: string;
+  args: string | null;
+  status: LogStatus;
+  created_at: string;
+}
+
 export const api = {
   me: () => request<{ username: string }>("GET", "/me"),
   login: (username: string, password: string) => request<{ ok: true }>("POST", "/login", { username, password }),
@@ -107,11 +138,24 @@ export const api = {
     request<{ pdf_page: number }>("GET", `/books/${slug}/find?printed=${encodeURIComponent(printed)}`),
   savePage: (slug: string, pdf: number, text: string, review_status?: "reviewed" | "unreviewed") =>
     request<Page>("PUT", `/books/${slug}/pages/${pdf}`, { text, review_status }),
+  tokens: () => request<{ tokens: TokenSummary[]; base_url: string; default_quota: number }>("GET", "/tokens"),
+  createToken: (name: string, daily_quota: number) => request<IssuedToken>("POST", "/tokens", { name, daily_quota }),
+  rotateToken: (id: number) => request<IssuedToken>("POST", `/tokens/${id}/rotate`),
+  revokeToken: (id: number) => request<{ ok: true }>("POST", `/tokens/${id}/revoke`),
+  setQuota: (id: number, daily_quota: number) => request<{ ok: true }>("PUT", `/tokens/${id}/quota`, { daily_quota }),
+  logs: (f: { token?: number; status?: LogStatus; page?: number }) =>
+    request<{ items: AccessLog[]; total: number; page: number; per_page: number }>("GET", `/logs${qs({ ...f })}`),
   answers: (f: AnswerFilter) => request<AnswerList>("GET", `/answers${qs({ ...f })}`),
   answer: (id: number) => request<Answer>("GET", `/answers/${id}`),
   setAnswerStatus: (ids: number[], status: TabanniStatus) =>
     request<{ changed: number }>("PUT", "/answers/status", { ids, status }),
 };
+
+/** Waktu SQLite (UTC, "YYYY-MM-DD HH:MM:SS") ke waktu lokal. */
+export const localTime = (utc: string | null) =>
+  utc
+    ? new Date(`${utc.replace(" ", "T")}Z`).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
+    : "–";
 
 export const STATUS_LABEL: Record<TabanniStatus, string> = {
   tabanni: "tabanni",

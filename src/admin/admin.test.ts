@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openAccessDatabase } from "../access/access.ts";
+import { logCall, openAccessDatabase, verifyToken } from "../access/access.ts";
 import { openDatabase, type DB } from "../db/connection.ts";
 import { importBook } from "../importer/import-book.ts";
 import { createApp } from "../http/app.ts";
@@ -174,6 +174,48 @@ describe("API admin", () => {
     expect(await put.json()).toEqual({ changed: 2 });
     expect((await get("")).counts).toEqual({ tabanni: 1, not_tabanni: 2, undetermined: 0 });
     expect((await fetch(`${base}/admin/api/answers`)).status).toBe(401);
+  });
+
+  it("token: buat, daftar, kuota, ganti, cabut, dan log", async () => {
+    const { cookie } = await login();
+    const call = (method: string, path: string, body?: unknown) =>
+      fetch(`${base}/admin/api${path}`, {
+        method,
+        headers: { cookie, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    expect((await call("POST", "/tokens", { name: "  " })).status).toBe(400);
+    const created = await call("POST", "/tokens", { name: "Penguji", daily_quota: 50 });
+    expect(created.status).toBe(201);
+    const t1 = await created.json();
+    expect(t1.token).toMatch(/^tbn_/);
+    expect(t1.web_url).toBe(`${base}/mcp/${t1.token}`);
+    expect(verifyToken(accessDb, t1.token)?.name).toBe("Penguji");
+
+    logCall(accessDb, t1.id, "search", { query: "الشورى" }, "ok");
+    logCall(accessDb, t1.id, "get_page", {}, "quota_exceeded");
+    const list = await (await call("GET", "/tokens")).json();
+    const row = list.tokens.find((t: { id: number }) => t.id === t1.id);
+    expect(row).toMatchObject({ name: "Penguji", daily_quota: 50, calls_today: 1, calls_total: 2 });
+    expect(JSON.stringify(list)).not.toContain(t1.token);
+
+    expect((await call("PUT", `/tokens/${t1.id}/quota`, { daily_quota: 10 })).status).toBe(200);
+    expect((await call("PUT", `/tokens/${t1.id}/quota`, { daily_quota: -1 })).status).toBe(400);
+
+    const t2 = await (await call("POST", `/tokens/${t1.id}/rotate`)).json();
+    expect(verifyToken(accessDb, t1.token)).toBeNull();
+    expect(verifyToken(accessDb, t2.token)).toMatchObject({ name: "Penguji", daily_quota: 10 });
+
+    expect((await call("POST", `/tokens/${t2.id}/revoke`)).status).toBe(200);
+    expect(verifyToken(accessDb, t2.token)).toBeNull();
+    expect((await call("POST", `/tokens/${t2.id}/revoke`)).status).toBe(404);
+
+    const logs = await (await call("GET", `/logs?token=${t1.id}`)).json();
+    expect(logs.total).toBe(2);
+    expect(logs.items[0]).toMatchObject({ tool: "get_page", status: "quota_exceeded", token_name: "Penguji" });
+    expect((await (await call("GET", "/logs?status=ok")).json()).total).toBe(1);
+    expect((await fetch(`${base}/admin/api/tokens`)).status).toBe(401);
   });
 
   it("logout menghapus sesi", async () => {

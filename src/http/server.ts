@@ -30,6 +30,7 @@ const { app, close } = createApp({
     passwordHash,
     filesDir: resolve(PROJECT_ROOT, process.env.TABANNI_FILES_DIR ?? "data"),
     staticDir: resolve(PROJECT_ROOT, "dist", "admin"),
+    publicUrl: process.env.PUBLIC_URL,
   },
 });
 

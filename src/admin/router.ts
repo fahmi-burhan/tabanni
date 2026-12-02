@@ -7,6 +7,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { z } from "zod";
 import type { DB } from "../db/connection.ts";
 import { checkSession, createSession, deleteSession, LoginLimiter, safeEqual, SESSION_TTL_DAYS, verifyPassword } from "./auth.ts";
+import { createToken, DEFAULT_DAILY_QUOTA, listLogs, listTokens, revokeToken, rotateToken, setQuota } from "../access/access.ts";
 import { getAnswer, setAnswerStatus } from "../answers/query.ts";
 import { TABANNI_STATUSES } from "../importer/book-metadata.ts";
 import { NotFoundError } from "../library/library.ts";
@@ -22,6 +23,8 @@ export interface AdminOptions {
   filesDir: string;
   /** Folder hasil build aplikasi Vue (dist/admin); tidak wajib saat tes. */
   staticDir?: string;
+  /** Alamat publik untuk URL MCP token (PUBLIC_URL); bila kosong, diambil dari permintaan. */
+  publicUrl?: string;
 }
 
 const COOKIE = "tabanni_admin";
@@ -166,6 +169,73 @@ export function createAdminRouter(opts: AdminOptions): Router {
       return;
     }
     res.json({ changed: setAnswerStatus(opts.contentDb, body.data.status, body.data.ids) });
+  });
+
+  // Akses & token (tahap 6b). Nilai token hanya dikirim sekali, saat dibuat atau diganti.
+  const baseUrl = (req: Request) => (opts.publicUrl || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
+  const issued = (req: Request, t: { id: number; token: string }) => ({
+    id: t.id,
+    token: t.token,
+    web_url: `${baseUrl(req)}/mcp/${t.token}`,
+    app_url: `${baseUrl(req)}/mcp`,
+  });
+  const Quota = z.number().int().min(0).max(100_000);
+
+  api.get("/tokens", requireAdmin, (req, res) => {
+    res.json({ tokens: listTokens(opts.accessDb), base_url: baseUrl(req), default_quota: DEFAULT_DAILY_QUOTA });
+  });
+
+  api.post("/tokens", requireAdmin, (req, res) => {
+    const body = z.object({ name: z.string().trim().min(1).max(100), daily_quota: Quota.optional() }).safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Nama wajib diisi (maks. 100 karakter) dan kuota harus angka 0–100000." });
+      return;
+    }
+    res.status(201).json(issued(req, createToken(opts.accessDb, body.data.name, body.data.daily_quota ?? DEFAULT_DAILY_QUOTA)));
+  });
+
+  api.post("/tokens/:id/revoke", requireAdmin, (req, res) => {
+    if (!revokeToken(opts.accessDb, Number(req.params.id))) {
+      res.status(404).json({ error: "Token tidak ditemukan atau sudah dicabut." });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  api.post("/tokens/:id/rotate", requireAdmin, (req, res) => {
+    const t = rotateToken(opts.accessDb, Number(req.params.id));
+    if (!t) {
+      res.status(404).json({ error: "Token tidak ditemukan atau sudah dicabut." });
+      return;
+    }
+    res.json(issued(req, t));
+  });
+
+  api.put("/tokens/:id/quota", requireAdmin, (req, res) => {
+    const body = z.object({ daily_quota: Quota }).safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Kuota harus angka bulat 0–100000." });
+      return;
+    }
+    if (!setQuota(opts.accessDb, Number(req.params.id), body.data.daily_quota)) {
+      res.status(404).json({ error: "Token tidak ditemukan." });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  const LogQuery = z.object({
+    token: z.coerce.number().int().positive().optional(),
+    status: z.enum(["ok", "error", "quota_exceeded"]).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+  });
+  api.get("/logs", requireAdmin, (req, res) => {
+    const q = LogQuery.safeParse(Object.fromEntries(Object.entries(req.query).filter(([, v]) => v !== "")));
+    if (!q.success) {
+      res.status(400).json({ error: "Filter tidak valid." });
+      return;
+    }
+    res.json(listLogs(opts.accessDb, { tokenId: q.data.token, status: q.data.status, page: q.data.page }));
   });
 
   api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -89,7 +89,8 @@ export function listTokens(db: DB): TokenSummary[] {
   return db
     .prepare(
       `SELECT t.id, t.name, t.daily_quota, t.is_active, t.created_at, t.revoked_at,
-              (SELECT COUNT(*) FROM access_logs l WHERE l.token_id = t.id AND l.created_at >= date('now')) AS calls_today,
+              (SELECT COUNT(*) FROM access_logs l
+               WHERE l.token_id = t.id AND l.created_at >= date('now') AND l.status <> 'quota_exceeded') AS calls_today,
               (SELECT COUNT(*) FROM access_logs l WHERE l.token_id = t.id) AS calls_total,
               (SELECT MAX(created_at) FROM access_logs l WHERE l.token_id = t.id) AS last_used_at
        FROM access_tokens t ORDER BY t.id`,
@@ -102,6 +103,56 @@ export function revokeToken(db: DB, id: number): boolean {
     db.prepare("UPDATE access_tokens SET is_active = 0, revoked_at = datetime('now') WHERE id = ? AND is_active = 1").run(id)
       .changes > 0
   );
+}
+
+/** Mengganti token: token lama dicabut, token baru dibuat dengan nama dan kuota yang sama. */
+export function rotateToken(db: DB, id: number): { id: number; token: string } | null {
+  return db.transaction(() => {
+    const old = db.prepare("SELECT name, daily_quota FROM access_tokens WHERE id = ? AND is_active = 1").get(id) as
+      | { name: string; daily_quota: number }
+      | undefined;
+    if (!old) return null;
+    revokeToken(db, id);
+    return createToken(db, old.name, old.daily_quota);
+  })();
+}
+
+export interface AccessLogRow {
+  id: number;
+  token_id: number;
+  token_name: string;
+  tool: string;
+  args: string | null;
+  status: "ok" | "error" | "quota_exceeded";
+  created_at: string;
+}
+
+export function listLogs(
+  db: DB,
+  opts: { tokenId?: number; status?: AccessLogRow["status"]; page?: number; perPage?: number } = {},
+): { items: AccessLogRow[]; total: number; page: number; per_page: number } {
+  const perPage = Math.min(Math.max(opts.perPage ?? 50, 1), 200);
+  const page = Math.max(opts.page ?? 1, 1);
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (opts.tokenId) {
+    where.push("l.token_id = ?");
+    params.push(opts.tokenId);
+  }
+  if (opts.status) {
+    where.push("l.status = ?");
+    params.push(opts.status);
+  }
+  const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const total = (db.prepare(`SELECT COUNT(*) AS n FROM access_logs l ${w}`).get(...params) as { n: number }).n;
+  const items = db
+    .prepare(
+      `SELECT l.id, l.token_id, t.name AS token_name, l.tool, l.args, l.status, l.created_at
+       FROM access_logs l JOIN access_tokens t ON t.id = l.token_id ${w}
+       ORDER BY l.id DESC LIMIT ? OFFSET ?`,
+    )
+    .all(...params, perPage, (page - 1) * perPage) as AccessLogRow[];
+  return { items, total, page, per_page: perPage };
 }
 
 export function setQuota(db: DB, id: number, dailyQuota: number): boolean {
