@@ -307,6 +307,10 @@ export function createAdminRouter(opts: AdminOptions): Router {
     res.json(listLogs(opts.accessDb, { tokenId: q.data.token, status: q.data.status, page: q.data.page }));
   });
 
+  api.use((_req, res) => {
+    res.status(404).json({ error: "Alamat API tidak dikenal." });
+  });
+
   api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AdminNotFound || err instanceof NotFoundError) {
       res.status(404).json({ error: err.message });

@@ -140,6 +140,31 @@ const markers = [
   { label: "ﷺ", title: "Shalawat", arabic: true, run: () => insert("ﷺ") },
 ];
 
+// Geser gambar dengan menyeret (mouse). Di layar sentuh, gulir bawaan browser sudah cukup.
+const viewer = ref<HTMLDivElement | null>(null);
+const dragging = ref(false);
+let drag = { x: 0, y: 0, left: 0, top: 0, id: -1 };
+
+function startDrag(e: PointerEvent) {
+  if (e.pointerType !== "mouse" || e.button !== 0 || !viewer.value) return;
+  drag = { x: e.clientX, y: e.clientY, left: viewer.value.scrollLeft, top: viewer.value.scrollTop, id: e.pointerId };
+  dragging.value = true;
+  viewer.value.setPointerCapture(e.pointerId);
+  e.preventDefault();
+}
+
+function moveDrag(e: PointerEvent) {
+  if (!dragging.value || e.pointerId !== drag.id || !viewer.value) return;
+  viewer.value.scrollLeft = drag.left - (e.clientX - drag.x);
+  viewer.value.scrollTop = drag.top - (e.clientY - drag.y);
+}
+
+function endDrag(e: PointerEvent) {
+  if (e.pointerId !== drag.id) return;
+  dragging.value = false;
+  viewer.value?.releasePointerCapture(e.pointerId);
+}
+
 function zoomBy(step: number) {
   fitWidth.value = false;
   zoom.value = Math.min(300, Math.max(50, zoom.value + step));
@@ -297,8 +322,19 @@ onBeforeRouteLeave(async () => {
               </button>
             </div>
           </div>
-          <div class="h-[calc(100vh-260px)] min-h-[480px] overflow-auto p-4" style="background: var(--img-bg)">
+          <div
+            ref="viewer"
+            class="h-[calc(100vh-260px)] min-h-[480px] select-none overflow-auto p-4"
+            :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
+            style="background: var(--img-bg)"
+            title="Seret untuk menggeser gambar"
+            @pointerdown="startDrag"
+            @pointermove="moveDrag"
+            @pointerup="endDrag"
+            @pointercancel="endDrag"
+          >
             <img
+              draggable="false"
               :key="page.pdf_page"
               :src="imageUrl(slug, page.pdf_page)"
               :alt="`Gambar halaman PDF ${page.pdf_page}`"

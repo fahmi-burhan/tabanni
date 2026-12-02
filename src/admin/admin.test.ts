@@ -95,6 +95,7 @@ describe("auth", () => {
 describe("API admin", () => {
   it("menolak tanpa sesi dan dengan password salah", async () => {
     expect((await fetch(`${base}/admin/api/books`)).status).toBe(401);
+    expect((await fetch(`${base}/admin/api/tidak-ada`)).status).toBe(404);
     expect((await login("salah")).status).toBe(401);
   });
 
