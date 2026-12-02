@@ -3,7 +3,7 @@
  * Semua kueri hanya melihat edisi aktif (PRD §4.1).
  */
 import type { DB } from "../db/connection.ts";
-import type { AdoptionStatus, BookType } from "../importer/book-metadata.ts";
+import type { TabanniStatus, BookType } from "../importer/book-metadata.ts";
 import { bookFilterSql, type BookFilter } from "../search/search.ts";
 import { normalize } from "../text/normalize.ts";
 
@@ -32,7 +32,7 @@ export interface Book {
   author: string | null;
   description: string;
   type: BookType;
-  adoption_status: AdoptionStatus;
+  tabanni_status: TabanniStatus;
   categories: string[];
   edition: string;
   page_count: number;
@@ -43,7 +43,7 @@ export function listBooks(db: DB, filter: BookFilter = {}): Book[] {
   const f = bookFilterSql(filter);
   const rows = db
     .prepare(
-      `SELECT b.slug AS book, b.title, b.alt_title, b.author, b.description, b.type, b.adoption_status,
+      `SELECT b.slug AS book, b.title, b.alt_title, b.author, b.description, b.type, b.tabanni_status,
               e.name AS edition,
               (SELECT group_concat(c.name, '|') FROM book_categories bc JOIN categories c ON c.id = bc.category_id
                 WHERE bc.book_id = b.id) AS categories,
@@ -62,7 +62,7 @@ interface ActiveBook {
   slug: string;
   title: string;
   type: BookType;
-  adoption_status: AdoptionStatus;
+  tabanni_status: TabanniStatus;
   edition_id: number;
   edition: string;
 }
@@ -71,7 +71,7 @@ interface ActiveBook {
 function activeBook(db: DB, slug: string): ActiveBook {
   const book = db
     .prepare(
-      `SELECT b.id, b.slug, b.title, b.type, b.adoption_status, e.id AS edition_id, e.name AS edition
+      `SELECT b.id, b.slug, b.title, b.type, b.tabanni_status, e.id AS edition_id, e.name AS edition
        FROM books b JOIN editions e ON e.book_id = b.id AND e.is_active = 1 WHERE b.slug = ?`,
     )
     .get(slug) as ActiveBook | undefined;
@@ -101,7 +101,7 @@ export interface Page {
   book: string;
   title: string;
   type: BookType;
-  adoption_status: AdoptionStatus;
+  tabanni_status: TabanniStatus;
   edition: string;
   printed_page: string | null;
   pdf_page: number;
@@ -157,7 +157,7 @@ export function getPage(db: DB, slug: string, page: string): Page {
     book: b.slug,
     title: b.title,
     type: b.type,
-    adoption_status: b.adoption_status,
+    tabanni_status: b.tabanni_status,
     edition: b.edition,
     printed_page: row.printed_page,
     pdf_page: row.pdf_page,
@@ -171,7 +171,7 @@ export function getPage(db: DB, slug: string, page: string): Page {
 export interface VerseQuote {
   book: string;
   title: string;
-  adoption_status: AdoptionStatus;
+  tabanni_status: TabanniStatus;
   printed_page: string | null;
   pdf_page: number;
   review_status: string;
@@ -196,7 +196,7 @@ export function findVerse(db: DB, verseText: string, filter: BookFilter & { limi
 
   const candidates = db
     .prepare(
-      `SELECT b.slug AS book, b.title, b.adoption_status, p.printed_page, p.pdf_page, p.review_status, p.text
+      `SELECT b.slug AS book, b.title, b.tabanni_status, p.printed_page, p.pdf_page, p.review_status, p.text
        FROM pages p
        JOIN editions e ON e.id = p.edition_id AND e.is_active = 1
        JOIN books b ON b.id = e.book_id

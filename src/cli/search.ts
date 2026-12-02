@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { openDatabase } from "../db/connection.ts";
-import { ADOPTION_STATUSES } from "../importer/book-metadata.ts";
+import { TABANNI_STATUSES } from "../importer/book-metadata.ts";
 import { search } from "../search/search.ts";
 
 const { values, positionals } = parseArgs({
@@ -20,7 +20,7 @@ if (!keywords) {
 
 const db = openDatabase();
 const hits = search(db, keywords, {
-  adoptionStatus: values.all ? [...ADOPTION_STATUSES] : undefined,
+  tabanniStatus: values.all ? [...TABANNI_STATUSES] : undefined,
   book: values.book,
   limit: Number(values.limit),
 });
@@ -30,7 +30,7 @@ if (hits.length === 0) {
   console.log("Tidak ada hasil.");
 } else {
   for (const h of hits) {
-    console.log(`\n${h.title} — hal. ${h.printed_page ?? "-"} (pdf ${h.pdf_page}) [${h.adoption_status}, ${h.review_status}]`);
+    console.log(`\n${h.title} — hal. ${h.printed_page ?? "-"} (pdf ${h.pdf_page}) [${h.tabanni_status}, ${h.review_status}]`);
     console.log(`  ${h.snippet}`);
   }
   console.log(`\n${hits.length} hasil.`);

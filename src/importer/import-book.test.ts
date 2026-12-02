@@ -11,17 +11,17 @@ function pageMd(pdf: number, printed: number | null, status: string, body: strin
   return `---\npdf_page: ${pdf}\nprinted_page: ${printed ?? "null"}\nreview_status: ${status}\nmethod: claude_transcription\n---\n\n${body}\n`;
 }
 
-function makeBook(parent: string, slug: string, adoptionStatus: string): string {
+function makeBook(parent: string, slug: string, tabanniStatus: string): string {
   const folder = join(parent, slug);
   mkdirSync(join(folder, "pages"), { recursive: true });
   writeFileSync(
     join(folder, "book.json"),
     JSON.stringify({
       slug,
-      type: "book",
-      adoption_status: adoptionStatus,
+      type: "kitab",
+      tabanni_status: tabanniStatus,
       title: `كتاب ${slug}`,
-      categories: [{ name: "sistem pemerintahan" }],
+      categories: [{ name: "system of government" }],
       edition: { name: "edisi pdf", is_active: true },
     }),
   );
@@ -63,29 +63,29 @@ describe("importBook + search", () => {
   });
 
   it("memasukkan halaman, bab, dan kategori", () => {
-    const result = importBook(db, makeBook(parent, "test", "adopted"));
+    const result = importBook(db, makeBook(parent, "test", "tabanni"));
     expect(result).toMatchObject({ pageCount: 2, chapterCount: 1, unreviewedCount: 1 });
-    expect(db.prepare("SELECT name FROM categories").all()).toEqual([{ name: "sistem pemerintahan" }]);
+    expect(db.prepare("SELECT name FROM categories").all()).toEqual([{ name: "system of government" }]);
   });
 
   it("menolak impor ulang tanpa --overwrite", () => {
-    const folder = makeBook(parent, "test", "adopted");
+    const folder = makeBook(parent, "test", "tabanni");
     importBook(db, folder);
     expect(() => importBook(db, folder)).toThrow(/--overwrite/);
     expect(importBook(db, folder, { overwrite: true }).pageCount).toBe(2);
   });
 
   it("mencari tanpa harakat dan menemukan kata berimbuhan", () => {
-    importBook(db, makeBook(parent, "test", "adopted"));
+    importBook(db, makeBook(parent, "test", "tabanni"));
     const hits = search(db, "الدِّيمُقْرَاطِيَّة");
     expect(hits.map((h) => h.pdf_page).sort()).toEqual([1, 2]);
-    expect(hits[0]).toMatchObject({ book: "test", adoption_status: "adopted" });
+    expect(hits[0]).toMatchObject({ book: "test", tabanni_status: "tabanni" });
   });
 
-  it("secara bawaan hanya mencari sumber berstatus adopted", () => {
+  it("secara bawaan hanya mencari sumber berstatus tabanni", () => {
     importBook(db, makeBook(parent, "other", "undetermined"));
     expect(search(db, "الديمقراطية")).toEqual([]);
-    expect(search(db, "الديمقراطية", { adoptionStatus: ["undetermined"] })).toHaveLength(2);
+    expect(search(db, "الديمقراطية", { tabanniStatus: ["undetermined"] })).toHaveLength(2);
   });
 
   it("membuang kata yang terlalu pendek dari kueri", () => {

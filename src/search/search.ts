@@ -1,10 +1,10 @@
 import type { DB } from "../db/connection.ts";
-import type { AdoptionStatus, BookType } from "../importer/book-metadata.ts";
+import type { TabanniStatus, BookType } from "../importer/book-metadata.ts";
 import { normalize } from "../text/normalize.ts";
 
 export interface BookFilter {
-  /** Bawaan: hanya sumber berstatus adopted/tabanni (PRD §4.0). */
-  adoptionStatus?: AdoptionStatus[];
+  /** Bawaan: hanya sumber berstatus tabanni (PRD §4.0). */
+  tabanniStatus?: TabanniStatus[];
   book?: string;
   category?: string;
   type?: BookType;
@@ -18,7 +18,7 @@ export interface SearchHit {
   book: string;
   title: string;
   type: BookType;
-  adoption_status: AdoptionStatus;
+  tabanni_status: TabanniStatus;
   pdf_page: number;
   printed_page: string | null;
   review_status: string;
@@ -41,8 +41,8 @@ export function buildQuery(keywords: string): string | null {
 
 /** Potongan WHERE untuk filter kitab (alias tabel kitab: b). */
 export function bookFilterSql(filter: BookFilter): { sql: string; params: unknown[] } {
-  const statuses = filter.adoptionStatus && filter.adoptionStatus.length > 0 ? filter.adoptionStatus : ["adopted"];
-  let sql = `b.adoption_status IN (${statuses.map(() => "?").join(", ")})`;
+  const statuses = filter.tabanniStatus && filter.tabanniStatus.length > 0 ? filter.tabanniStatus : ["tabanni"];
+  let sql = `b.tabanni_status IN (${statuses.map(() => "?").join(", ")})`;
   const params: unknown[] = [...statuses];
   if (filter.book) {
     sql += " AND b.slug = ?";
@@ -67,7 +67,7 @@ export function search(db: DB, keywords: string, options: SearchOptions = {}): S
 
   return db
     .prepare(
-      `SELECT b.slug AS book, b.title, b.type, b.adoption_status,
+      `SELECT b.slug AS book, b.title, b.type, b.tabanni_status,
               p.pdf_page, p.printed_page, p.review_status,
               snippet(pages_fts, 0, '[', ']', ' … ', 64) AS snippet
        FROM pages_fts

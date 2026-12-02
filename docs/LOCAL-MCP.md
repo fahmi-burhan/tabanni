@@ -51,8 +51,8 @@ Jawaban yang diharapkan:
 | `find_verse` | tempat sebuah ayat dikutip, dicari dari potongan lafaz |
 
 Arti nilai di data:
-- `type`: `book` = buku, `leaflet` = nasyrah.
-- `adoption_status`: `adopted` = tabanni, `not_adopted` = bukan tabanni, `undetermined` = belum ditentukan.
+- `type`: `kitab` atau `nashrah`.
+- `tabanni_status`: `tabanni`, `not_tabanni` (bukan tabanni), atau `undetermined` (belum ditentukan).
 - `review_status`: `reviewed` = sudah dikoreksi, `unreviewed` = belum dikoreksi.
 
 Batasan saat ini:

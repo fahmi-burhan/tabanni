@@ -22,10 +22,10 @@ beforeAll(async () => {
     join(folder, "book.json"),
     JSON.stringify({
       slug: "test",
-      type: "book",
-      adoption_status: "adopted",
+      type: "kitab",
+      tabanni_status: "tabanni",
       title: "كتاب الاختبار",
-      categories: [{ name: "sistem pemerintahan", description: "nizham al-hukm" }],
+      categories: [{ name: "system of government", description: "nizham al-hukm" }],
       edition: { name: "edisi pdf" },
     }),
   );
@@ -69,12 +69,12 @@ describe("server MCP tabanni", () => {
 
   it("list_categories dan list_books", async () => {
     expect((await call("list_categories")).data).toEqual([
-      { name: "sistem pemerintahan", description: "nizham al-hukm", book_count: 1 },
+      { name: "system of government", description: "nizham al-hukm", book_count: 1 },
     ]);
-    const books = (await call("list_books", { category: "sistem pemerintahan" })).data;
+    const books = (await call("list_books", { category: "system of government" })).data;
     expect(books).toHaveLength(1);
-    expect(books[0]).toMatchObject({ book: "test", page_count: 3, unreviewed_count: 3, categories: ["sistem pemerintahan"] });
-    expect((await call("list_books", { adoption_status: ["not_adopted"] })).data).toEqual([]);
+    expect(books[0]).toMatchObject({ book: "test", page_count: 3, unreviewed_count: 3, categories: ["system of government"] });
+    expect((await call("list_books", { tabanni_status: ["not_tabanni"] })).data).toEqual([]);
   });
 
   it("get_table_of_contents", async () => {

@@ -2,9 +2,9 @@
  * Skema database tabanni (PRD §6). Tabel soal-jawab dan akses ditambahkan di fase berikutnya.
  * Semua pernyataan memakai IF NOT EXISTS supaya aman dijalankan berulang.
  *
- * Istilah: book = kitab/nasyrah, type = jenis (book/leaflet),
- * adoption_status = status tabanni, printed_page = halaman cetak,
- * review_status = status koreksi.
+ * Istilah: books = kitab dan nashrah, type = jenis (kitab/nashrah),
+ * tabanni_status = status tabanni (tabanni/not_tabanni/undetermined),
+ * printed_page = halaman cetak, review_status = status koreksi.
  */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS categories (
@@ -16,9 +16,9 @@ CREATE TABLE IF NOT EXISTS categories (
 CREATE TABLE IF NOT EXISTS books (
   id              INTEGER PRIMARY KEY,
   slug            TEXT NOT NULL UNIQUE,
-  type            TEXT NOT NULL CHECK (type IN ('book', 'leaflet')),
-  adoption_status TEXT NOT NULL DEFAULT 'undetermined'
-                  CHECK (adoption_status IN ('adopted', 'not_adopted', 'undetermined')),
+  type            TEXT NOT NULL CHECK (type IN ('kitab', 'nashrah')),
+  tabanni_status TEXT NOT NULL DEFAULT 'undetermined'
+                  CHECK (tabanni_status IN ('tabanni', 'not_tabanni', 'undetermined')),
   title           TEXT NOT NULL,
   alt_title       TEXT,
   author          TEXT,

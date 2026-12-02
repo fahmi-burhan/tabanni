@@ -30,13 +30,13 @@ Server dilengkapi panel admin web untuk mengoreksi teks dan mengelola data.
 
 ### 4.0 Istilah: jenis dan status tabanni
 - Di dokumen ini, **"kitab"** berarti satu publikasi PDF, apa pun jenisnya.
-- **Jenis** publikasi PDF ada dua: buku (`book`) dan nasyrah (`leaflet`).
-- **Status tabanni** (`adoption_status`) berlaku untuk setiap kitab/nasyrah dan setiap soal-jawab: tabanni (`adopted`), bukan tabanni (`not_adopted`), atau belum ditentukan (`undetermined`). Status ini **diisi manual oleh admin** dan tidak pernah ditebak oleh sistem atau AI. Data baru selalu masuk dengan status `undetermined`.
+- **Jenis** (`type`) publikasi PDF ada dua: `kitab` dan `nashrah`. Istilah ini tidak diterjemahkan.
+- **Status tabanni** (`tabanni_status`) berlaku untuk setiap kitab/nashrah dan setiap soal-jawab: `tabanni`, `not_tabanni` (bukan tabanni), atau `undetermined` (belum ditentukan). Kata "tabanni" tidak diterjemahkan. Status ini **diisi manual oleh admin** dan tidak pernah ditebak oleh sistem atau AI. Data baru selalu masuk dengan status `undetermined`.
 - Status tabanni selalu ikut dalam setiap keluaran MCP, supaya AI klien bisa membedakan pendapat yang diadopsi dari yang tidak.
-- Dalam pencarian, secara bawaan **hanya sumber berstatus `adopted`** yang dicari. Sumber `not_adopted` dan `undetermined` hanya muncul kalau diminta lewat filter.
+- Dalam pencarian, secara bawaan **hanya sumber berstatus `tabanni`** yang dicari. Sumber `not_tabanni` dan `undetermined` hanya muncul kalau diminta lewat filter.
 
 ### 4.1 Kitab (PDF)
-- Satu PDF per kitab/nasyrah. Kitab berjilid diperlakukan sebagai kitab terpisah dengan judulnya sendiri dan tidak ditautkan sebagai seri.
+- Satu PDF per kitab/nashrah. Kitab berjilid diperlakukan sebagai kitab terpisah dengan judulnya sendiri dan tidak ditautkan sebagai seri.
 - Contoh yang sudah diperiksa (`Democratya.pdf`, 22 halaman): PDF digital buatan Acrobat 1999 dengan font Arab lama non-Unicode. Teks tidak bisa disalin dengan benar, tapi halamannya bisa dirender menjadi gambar yang sangat bersih. Kitab lain kurang lebih sama.
 - Ciri isi: satu kolom; ayat ber-harakat penuh di dalam ﴿﴾; hadis di dalam «»; banyak kashida (ـ); nomor halaman cetak berangka Arab (٢, ٣, ...) di bawah halaman; halaman sampul tidak bernomor.
 - Rujukan halaman **mengikuti nomor yang tercetak di gambar**. Nomor halaman PDF tetap disimpan untuk keperluan internal.
@@ -85,14 +85,14 @@ Teks tampilan tetap asli. Versi pencarian dibuat terpisah:
 - ubah angka Arab ke angka Latin.
 
 ## 6. Model data (garis besar)
-Semua nama teknis (tabel, kolom, nilai status, perintah, alat MCP) memakai **bahasa Inggris**. Teks untuk manusia (pesan, deskripsi alat, dokumen) tetap berbahasa Indonesia.
+Semua nama teknis (tabel, kolom, nilai status, perintah, alat MCP) memakai **bahasa Inggris**, **kecuali** istilah `tabanni` dan jenis `kitab`/`nashrah`, yang tetap dipakai apa adanya. Nama kategori ditulis dalam bahasa Inggris (mis. `system of government`). Teks untuk manusia (pesan, deskripsi alat, dokumen) tetap berbahasa Indonesia.
 
-- **categories** (kategori): `name`, `description`. Contoh: ekonomi, hukum, pendidikan. Ditentukan admin.
-- **books** (kitab/nasyrah): `type` (`book`/`leaflet`), `adoption_status`, `title` (Arab), `alt_title`, `author`, `description`. Hubungan ke kategori lewat **book_categories**; satu kitab boleh masuk **lebih dari satu kategori**.
+- **categories** (kategori): `name` (bahasa Inggris), `description`. Contoh: `system of government`, `economy`, `education`. Ditentukan admin.
+- **books** (kitab dan nashrah): `type` (`kitab`/`nashrah`), `tabanni_status`, `title` (Arab), `alt_title`, `author`, `description`. Hubungan ke kategori lewat **book_categories**; satu kitab boleh masuk **lebih dari satu kategori**.
 - **editions** (edisi): milik satu kitab; `publisher`, `year`, `pdf_file`, `is_active` (hanya satu per kitab).
 - **pages** (halaman): milik edisi; `pdf_page`, `printed_page`, `text` (asli), `search_text` (dinormalisasi), `review_status`, `method`, `reviewed_at`.
 - **chapters** (bab/daftar isi): `title`, `level`, `page_id`, `position`.
-- **answers** (soal-jawab, fase 4): `adoption_status`, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
+- **answers** (soal-jawab, fase 4): `tabanni_status`, judul, pertanyaan, jawaban, penanya, tanggal Hijriah, tanggal Masehi, URL sumber, kategori (opsional).
 - **access_tokens** (akses, fase 5): nama pemegang, hash token, aktif/dicabut, kuota harian, dibuat.
 - **access_logs** (log akses, fase 5): token, alat yang dipanggil, parameter ringkas, waktu.
 - Pencarian kata kunci memakai SQLite FTS5 (`pages_fts`) dengan tokenizer **trigram** atas `search_text`, supaya kata berimbuhan (و، ف، ب، ال) ikut cocok. Kata kunci minimal 3 huruf.
@@ -105,9 +105,9 @@ Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sis
 | Alat | Masukan | Keluaran |
 |---|---|---|
 | `list_categories` | – | nama dan deskripsi kategori |
-| `list_books` | `category`, `type`, `adoption_status` (semua opsional) | judul, jenis, status tabanni, penulis, deskripsi, kategori, jumlah halaman |
+| `list_books` | `category`, `type`, `tabanni_status` (semua opsional) | judul, jenis, status tabanni, penulis, deskripsi, kategori, jumlah halaman |
 | `get_table_of_contents` | `book` | daftar bab beserta halaman cetak |
-| `search` | `query` **bahasa Arab**; `book`/`category`/`type`/`adoption_status`/`limit` (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
+| `search` | `query` **bahasa Arab**; `book`/`category`/`type`/`tabanni_status`/`limit` (opsional) | potongan teks yang cocok + kitab + jenis + status tabanni + halaman cetak + status koreksi |
 | `get_page` | `book`, `page` (halaman cetak, atau `pdf:<n>`) | teks satu halaman penuh + rujukan + status tabanni + status koreksi |
 | `find_verse` | `verse_text` (potongan lafaz ayat; nama surah:ayat menyusul) | tempat ayat itu dikutip di kitab |
 | `search_answers` | kata kunci Arab, rentang tahun, status tabanni (opsional) | judul, tanggal, status tabanni, potongan teks, URL |

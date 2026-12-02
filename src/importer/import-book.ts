@@ -45,16 +45,16 @@ export function importBook(db: DB, folder: string, options: ImportOptions = {}):
 
   const run = db.transaction((): ImportResult => {
     db.prepare(
-      `INSERT INTO books (slug, type, adoption_status, title, alt_title, author, description)
-       VALUES (@slug, @type, @adoption_status, @title, @alt_title, @author, @description)
+      `INSERT INTO books (slug, type, tabanni_status, title, alt_title, author, description)
+       VALUES (@slug, @type, @tabanni_status, @title, @alt_title, @author, @description)
        ON CONFLICT(slug) DO UPDATE SET
-         type = excluded.type, adoption_status = excluded.adoption_status, title = excluded.title,
+         type = excluded.type, tabanni_status = excluded.tabanni_status, title = excluded.title,
          alt_title = excluded.alt_title, author = excluded.author,
          description = excluded.description, updated_at = datetime('now')`,
     ).run({
       slug: meta.slug,
       type: meta.type,
-      adoption_status: meta.adoption_status,
+      tabanni_status: meta.tabanni_status,
       title: meta.title,
       alt_title: meta.alt_title ?? null,
       author: meta.author ?? null,

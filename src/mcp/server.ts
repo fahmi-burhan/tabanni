@@ -1,25 +1,25 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { DB } from "../db/connection.ts";
-import { ADOPTION_STATUSES, BOOK_TYPES } from "../importer/book-metadata.ts";
+import { TABANNI_STATUSES, BOOK_TYPES } from "../importer/book-metadata.ts";
 import { findVerse, getPage, listBooks, listCategories, NotFoundError, tableOfContents } from "../library/library.ts";
 import { search } from "../search/search.ts";
 
 export const VERSION = "0.1.0";
 
 /** Instruksi server: anjuran untuk AI klien (PRD §7). Klien tidak wajib mematuhinya. */
-export const INSTRUCTIONS = `tabanni berisi kitab dan nasyrah berbahasa Arab dari satu aliran pemikiran.
+export const INSTRUCTIONS = `tabanni berisi kitab dan nashrah berbahasa Arab dari satu aliran pemikiran.
 
 Istilah di data:
-- type: "book" = buku, "leaflet" = nasyrah.
-- adoption_status: "adopted" = tabanni (pendapat yang diadopsi), "not_adopted" = bukan tabanni, "undetermined" = belum ditentukan.
+- type: "kitab" atau "nashrah".
+- tabanni_status: "tabanni" = pendapat yang diadopsi (tabanni), "not_tabanni" = bukan tabanni, "undetermined" = belum ditentukan.
 - review_status: "reviewed" = sudah dikoreksi manusia, "unreviewed" = hasil transkripsi yang belum dikoreksi.
 - printed_page = nomor halaman cetak; selalu pakai ini saat menyebut rujukan.
 
 Cara memakai alat:
 - Kata kunci pencarian HARUS bahasa Arab. Kalau pertanyaan berbahasa Indonesia atau lainnya, terjemahkan dulu ke istilah Arab yang mungkin dipakai kitab. Setiap kata minimal 3 huruf. Kalau hasil kosong, coba sinonim atau bentuk kata lain.
 - Setelah "search", buka halaman yang relevan dengan "get_page" sebelum mengutip, supaya kutipan utuh dan tepat.
-- Secara bawaan hanya sumber "adopted" (tabanni) yang dicari. Sumber berstatus lain hanya dipakai kalau pengguna memintanya, dan statusnya harus disebutkan.
+- Secara bawaan hanya sumber berstatus "tabanni" yang dicari. Sumber berstatus lain hanya dipakai kalau pengguna memintanya, dan statusnya harus disebutkan.
 
 Cara menyusun jawaban:
 - Jawab dalam bahasa penanya.
@@ -29,11 +29,11 @@ Cara menyusun jawaban:
 - Kalau halaman berstatus "unreviewed", beri catatan bahwa teksnya hasil transkripsi yang belum diperiksa manusia.
 - Ini pandangan kitab, bukan fatwa dan bukan nasihat medis.`;
 
-const AdoptionStatusInput = z
-  .array(z.enum(ADOPTION_STATUSES))
+const TabanniStatusInput = z
+  .array(z.enum(TABANNI_STATUSES))
   .optional()
-  .describe('Filter adoption_status (tabanni). Kosongkan untuk bawaan ["adopted"].');
-const TypeInput = z.enum(BOOK_TYPES).optional().describe('Filter jenis: "book" (buku) atau "leaflet" (nasyrah).');
+  .describe('Filter tabanni_status. Kosongkan untuk bawaan ["tabanni"].');
+const TypeInput = z.enum(BOOK_TYPES).optional().describe('Filter jenis: "kitab" atau "nashrah".');
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
@@ -62,7 +62,7 @@ export function createServer(db: DB): McpServer {
     "list_categories",
     {
       title: "Daftar kategori",
-      description: "Menampilkan semua kategori bidang (mis. sistem pemerintahan) beserta deskripsi dan jumlah kitabnya.",
+      description: "Menampilkan semua kategori bidang (mis. system of government) beserta deskripsi dan jumlah kitabnya.",
       annotations: READ_ONLY,
     },
     async () => json(listCategories(db)),
@@ -73,16 +73,16 @@ export function createServer(db: DB): McpServer {
     {
       title: "Daftar kitab",
       description:
-        "Menampilkan kitab/nasyrah yang tersedia: slug (dipakai alat lain), judul Arab, penulis, jenis, adoption_status, kategori, jumlah halaman, dan jumlah halaman yang belum dikoreksi.",
+        "Menampilkan kitab/nashrah yang tersedia: slug (dipakai alat lain), judul Arab, penulis, jenis, tabanni_status, kategori, jumlah halaman, dan jumlah halaman yang belum dikoreksi.",
       inputSchema: z.object({
         category: z.string().optional().describe("Nama kategori persis seperti di list_categories."),
         type: TypeInput,
-        adoption_status: AdoptionStatusInput,
+        tabanni_status: TabanniStatusInput,
       }),
       annotations: READ_ONLY,
     },
-    async ({ category, type, adoption_status }) =>
-      json(listBooks(db, { category, type, adoptionStatus: adoption_status })),
+    async ({ category, type, tabanni_status }) =>
+      json(listBooks(db, { category, type, tabanniStatus: tabanni_status })),
   );
 
   server.registerTool(
@@ -108,13 +108,13 @@ export function createServer(db: DB): McpServer {
         book: z.string().optional().describe("Batasi ke satu kitab (slug)."),
         category: z.string().optional().describe("Batasi ke satu kategori."),
         type: TypeInput,
-        adoption_status: AdoptionStatusInput,
+        tabanni_status: TabanniStatusInput,
         limit: z.number().int().min(1).max(30).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
       }),
       annotations: READ_ONLY,
     },
-    async ({ query, book, category, type, adoption_status, limit }) => {
-      const results = search(db, query, { book, category, type, adoptionStatus: adoption_status, limit });
+    async ({ query, book, category, type, tabanni_status, limit }) => {
+      const results = search(db, query, { book, category, type, tabanniStatus: tabanni_status, limit });
       if (results.length === 0) {
         return json({
           results: [],
@@ -130,7 +130,7 @@ export function createServer(db: DB): McpServer {
     {
       title: "Buka halaman",
       description:
-        "Mengambil teks lengkap satu halaman (asli, dengan harakat) beserta rujukan: judul kitab, nomor halaman cetak, adoption_status, dan review_status. " +
+        "Mengambil teks lengkap satu halaman (asli, dengan harakat) beserta rujukan: judul kitab, nomor halaman cetak, tabanni_status, dan review_status. " +
         "Teks memakai penanda: ﴿…﴾ ayat, «…» hadis, **…** cetak tebal, # judul.",
       inputSchema: z.object({
         book: z.string().describe("Slug kitab dari list_books."),
@@ -152,12 +152,12 @@ export function createServer(db: DB): McpServer {
         "Belum mendukung pencarian dengan nama surah atau nomor ayat.",
       inputSchema: z.object({
         verse_text: z.string().min(3).describe("Potongan lafaz ayat, mis. فلا وربك لا يؤمنون"),
-        adoption_status: AdoptionStatusInput,
+        tabanni_status: TabanniStatusInput,
       }),
       annotations: READ_ONLY,
     },
-    async ({ verse_text, adoption_status }) => {
-      const results = findVerse(db, verse_text, { adoptionStatus: adoption_status });
+    async ({ verse_text, tabanni_status }) => {
+      const results = findVerse(db, verse_text, { tabanniStatus: tabanni_status });
       return json(results.length > 0 ? { results } : { results: [], note: "Ayat itu tidak ditemukan dikutip di kitab." });
     },
   );
