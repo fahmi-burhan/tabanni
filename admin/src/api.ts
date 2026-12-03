@@ -135,6 +135,7 @@ export interface AnswerList {
   counts: Record<TabanniStatus, number>;
   years: { year: string | null; count: number }[];
   sections: { section: SourceSection | null; count: number }[];
+  last_check: { checked_at: string; added: number; failed: number; error: string | null } | null;
 }
 
 export interface Answer extends Omit<AnswerRow, "snippet" | "suggestions"> {

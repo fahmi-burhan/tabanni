@@ -110,7 +110,7 @@ Semua nama teknis (tabel, kolom, nilai status, perintah, alat MCP) memakai **bah
 
 Perintah npm: `import <slug> [--overwrite]`, `search "<kata kunci>" [--all] [--book] [--limit]`, `fetch:answers [--limit] [--delay]`, `import:answers`, `answer-status <status> <id...>|--all`, `mcp`, `test:mcp`, `test`, `typecheck`.
 
-Soal-jawab (fase 4): `fetch:answers` mengunduh indeks lalu halaman yang belum ada (jeda 2 detik). HTML mentah disimpan terkompres di `data/answers/raw/`, sehingga `import:answers` bisa mengurai ulang tanpa mengunduh lagi. Entri yang gagal diunduh atau diurai dicatat di `data/answers/skipped.json`. Impor ulang tidak mengubah `tabanni_status` yang sudah diisi. Sebelum panel admin ada, status diisi dengan `answer-status`.
+Soal-jawab (fase 4): `fetch:answers` mengunduh indeks lalu halaman yang belum ada di database (jeda 2 detik). Sejak 2026-12-03 dijalankan cron di VPS setiap Senin 05.00 WIB; hasilnya dicatat di tabel `answer_checks` dan ditampilkan di panel Soal-jawab. Soal-jawab baru berstatus `undetermined`; yang dari bagian politik situs otomatis diusulkan masuk "political analysis". Halaman yang gagal 3 kali tidak dicoba lagi. HTML mentah disimpan terkompres di `data/answers/raw/`, sehingga `import:answers` bisa mengurai ulang tanpa mengunduh lagi. Entri yang gagal diunduh atau diurai dicatat di `data/answers/skipped.json`. Impor ulang tidak mengubah `tabanni_status` yang sudah diisi. Sebelum panel admin ada, status diisi dengan `answer-status`.
 
 ## 7. Alat MCP versi 1
 Semua keluaran berbahasa Arab sesuai sumbernya, plus metadata rujukan. AI di sisi klien yang menerjemahkan dan menjawab dalam bahasa penanya.

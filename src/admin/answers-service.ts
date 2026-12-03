@@ -46,6 +46,8 @@ export interface AnswerList {
   counts: Record<TabanniStatus, number>;
   years: { year: string | null; count: number }[];
   sections: { section: SourceSection | null; count: number }[];
+  /** Pemeriksaan terakhir soal-jawab baru di situs; null bila belum pernah. */
+  last_check: { checked_at: string; added: number; failed: number; error: string | null } | null;
 }
 
 export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): AnswerList {
@@ -60,7 +62,7 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
 
   const query = opts.q ? buildQuery(opts.q) : "";
   if (opts.q && !query) {
-    return { items: [], total: 0, page, per_page: perPage, counts: emptyCounts(), years: years(db), sections: sections(db) };
+    return { items: [], total: 0, page, per_page: perPage, counts: emptyCounts(), ...summary(db) };
   }
   if (query) {
     from = "answers_fts JOIN answers a ON a.id = answers_fts.rowid";
@@ -117,11 +119,18 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
   const suggested = suggestionsOf(db, ids);
   const items = rows.map((r) => ({ ...r, categories: cats.get(r.id) ?? [], suggestions: suggested.get(r.id) ?? [] }));
 
-  return { items, total, page, per_page: perPage, counts, years: years(db), sections: sections(db) };
+  return { items, total, page, per_page: perPage, counts, ...summary(db) };
 }
 
 function emptyCounts(): Record<TabanniStatus, number> {
   return Object.fromEntries(TABANNI_STATUSES.map((s) => [s, 0])) as Record<TabanniStatus, number>;
+}
+
+const summary = (db: DB) => ({ years: years(db), sections: sections(db), last_check: lastCheck(db) });
+
+function lastCheck(db: DB): AnswerList["last_check"] {
+  const row = db.prepare("SELECT checked_at, added, failed, error FROM answer_checks ORDER BY id DESC LIMIT 1").get();
+  return (row as AnswerList["last_check"] | undefined) ?? null;
 }
 
 function years(db: DB) {

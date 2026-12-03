@@ -24,10 +24,6 @@ export function keyFromUrl(url: string): string {
 
 const rawPath = (url: string) => join(answersDir(), "raw", `${keyFromUrl(url)}.html.gz`);
 
-export function hasRaw(url: string): boolean {
-  return existsSync(rawPath(url));
-}
-
 export function saveRaw(url: string, html: string): void {
   const p = rawPath(url);
   mkdirSync(dirname(p), { recursive: true });
@@ -56,6 +52,8 @@ export interface SkippedEntry {
   url: string;
   title: string;
   reason: string;
+  /** Jumlah percobaan unduh yang gagal. */
+  attempts?: number;
 }
 export const loadSkipped = () => readJson<SkippedEntry[]>("skipped.json", []);
 export const saveSkipped = (entries: SkippedEntry[]) => writeJson("skipped.json", entries);

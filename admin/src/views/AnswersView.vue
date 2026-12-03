@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
   api,
   ApiError,
+  localTime,
   SECTION_LABEL,
   STATUS_LABEL,
   type Answer,
@@ -302,6 +303,14 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
       <div>
         <h1 class="text-2xl font-bold">Soal-jawab</h1>
         <p class="text-muted">Tentukan status tabanni tiap soal-jawab. Yang belum ditentukan tidak ikut dicari oleh MCP.</p>
+        <p v-if="list?.last_check" class="text-muted mt-1 text-sm">
+          Situs terakhir diperiksa {{ localTime(list.last_check.checked_at) }}:
+          <span v-if="list.last_check.error" style="color: var(--chip-text)">gagal ({{ list.last_check.error }})</span>
+          <template v-else>
+            {{ list.last_check.added ? `${list.last_check.added} soal-jawab baru` : "tidak ada yang baru"
+            }}<span v-if="list.last_check.failed" style="color: var(--chip-text)">, {{ list.last_check.failed }} gagal diunduh</span>
+          </template>
+        </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-3">

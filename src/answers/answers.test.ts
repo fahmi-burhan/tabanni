@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDatabase, type DB } from "../db/connection.ts";
+import { listAnswersForAdmin } from "../admin/answers-service.ts";
+import { fetchNewAnswers } from "./fetch.ts";
 import { importAnswers } from "./import-answers.ts";
-import { parseAnswerPage, parseGregorian, parseHijri, parseIndex } from "./parse.ts";
+import { INDEX_URL, parseAnswerPage, parseGregorian, parseHijri, parseIndex } from "./parse.ts";
 import { getAnswer, searchAnswers, setAnswerStatus } from "./query.ts";
 import { keyFromUrl, saveRaw } from "./store.ts";
 
@@ -111,5 +113,47 @@ describe("importAnswers + query", () => {
     expect(a.question).toBe("هل الكفاح السياسي من الطريقة؟");
     expect(a.citation_note).toMatch(/source_url/);
     expect(() => getAnswer(db, 9999)).toThrow(/tidak ditemukan/);
+  });
+});
+
+describe("fetchNewAnswers", () => {
+  it("hanya mengunduh yang baru, mencatat hasilnya, dan berhenti mencoba yang terus gagal", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tabanni-fetch-"));
+    process.env.TABANNI_ANSWERS_DIR = dir;
+    const db = openDatabase(":memory:");
+    db.prepare("INSERT INTO categories (name) VALUES ('political analysis')").run();
+    const requested: string[] = [];
+    const check = () =>
+      fetchNewAnswers(db, {
+        delayMs: 0,
+        download: async (url) => {
+          requested.push(url);
+          if (url === INDEX_URL) return INDEX_HTML;
+          if (url === URL_A) return PAGE_HTML;
+          throw new Error("HTTP 404");
+        },
+      });
+    const lastCheck = () => listAnswersForAdmin(db).last_check;
+
+    expect(lastCheck()).toBeNull();
+    expect(await check()).toMatchObject({ indexCount: 2, added: 1, failed: [{ url: URL_B, reason: "HTTP 404" }] });
+    expect(lastCheck()).toMatchObject({ added: 1, failed: 1, error: null });
+    expect(listAnswersForAdmin(db).items[0]).toMatchObject({
+      tabanni_status: "undetermined",
+      categories: [],
+      suggestions: ["political analysis"],
+    });
+
+    for (let i = 0; i < 3; i++) await check();
+    expect(requested.filter((u) => u === URL_A)).toHaveLength(1);
+    expect(requested.filter((u) => u === URL_B)).toHaveLength(3);
+    expect(lastCheck()).toMatchObject({ added: 0, failed: 0 });
+
+    await expect(fetchNewAnswers(db, { download: async () => "<html></html>" })).rejects.toThrow(/Indeks kosong/);
+    expect(lastCheck()?.error).toMatch(/Indeks kosong/);
+
+    db.close();
+    delete process.env.TABANNI_ANSWERS_DIR;
+    rmSync(dir, { recursive: true, force: true });
   });
 });

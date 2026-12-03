@@ -123,6 +123,15 @@ CREATE TABLE IF NOT EXISTS answer_category_suggestions (
 );
 CREATE INDEX IF NOT EXISTS answer_category_suggestions_idx ON answer_category_suggestions(category_id, is_rejected);
 
+-- Riwayat pemeriksaan soal-jawab baru di situs (fetch:answers); error terisi bila pemeriksaan gagal.
+CREATE TABLE IF NOT EXISTS answer_checks (
+  id         INTEGER PRIMARY KEY,
+  added      INTEGER NOT NULL,
+  failed     INTEGER NOT NULL,
+  error      TEXT,
+  checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS answers_fts USING fts5(
   search_text,
   content = 'answers',
