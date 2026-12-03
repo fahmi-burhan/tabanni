@@ -64,7 +64,7 @@ async function logout() {
       :class="collapsed ? 'md:w-[76px]' : 'md:w-[260px]'"
       aria-label="Navigasi samping"
     >
-      <div class="flex min-h-10 items-center gap-2.5 px-2">
+      <div class="flex min-h-10 items-center gap-2.5" :class="collapsed ? 'justify-center' : 'px-2'">
         <BookOpen :size="24" class="shrink-0 text-white" aria-hidden="true" />
         <template v-if="!collapsed">
           <span class="font-display text-2xl font-semibold text-white">tabanni</span>
@@ -79,7 +79,8 @@ async function logout() {
           :to="item.to"
           :aria-label="item.label"
           :title="item.label"
-          class="flex min-h-11 items-center gap-3 rounded-lg px-3.5 no-underline transition-colors hover:bg-white/10"
+          class="flex min-h-11 items-center gap-3 rounded-lg no-underline transition-colors hover:bg-white/10"
+          :class="collapsed ? 'justify-center' : 'px-3.5'"
           active-class="font-bold text-white"
           :style="$route.path.startsWith(item.to) ? 'background: var(--side-active)' : ''"
         >
@@ -91,7 +92,8 @@ async function logout() {
       <div class="mt-auto flex flex-col gap-1">
         <button
           type="button"
-          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3.5 text-left transition-colors hover:bg-white/10"
+          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-left transition-colors hover:bg-white/10"
+          :class="collapsed ? 'justify-center' : 'px-3.5'"
           :aria-label="dark ? 'Mode terang' : 'Mode gelap'"
           :title="dark ? 'Mode terang' : 'Mode gelap'"
           @click="dark = !dark"
@@ -102,7 +104,8 @@ async function logout() {
         </button>
         <button
           type="button"
-          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3.5 text-left transition-colors hover:bg-white/10"
+          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-left transition-colors hover:bg-white/10"
+          :class="collapsed ? 'justify-center' : 'px-3.5'"
           :aria-label="collapsed ? 'Lebarkan menu' : 'Perkecil menu'"
           :title="collapsed ? 'Lebarkan menu' : 'Perkecil menu'"
           :aria-expanded="!collapsed"
@@ -114,7 +117,8 @@ async function logout() {
         </button>
         <button
           type="button"
-          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3.5 text-left transition-colors hover:bg-white/10"
+          class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-left transition-colors hover:bg-white/10"
+          :class="collapsed ? 'justify-center' : 'px-3.5'"
           aria-label="Keluar"
           title="Keluar"
           @click="logout"

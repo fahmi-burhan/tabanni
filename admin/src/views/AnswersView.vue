@@ -49,7 +49,7 @@ const allCount = computed(() => (list.value ? STATUSES.reduce((n, s) => n + list
 const pageIds = computed(() => list.value?.items.map((a) => a.id) ?? []);
 const allOnPageSelected = computed(() => pageIds.value.length > 0 && pageIds.value.every((id) => selected.value.includes(id)));
 
-function setQuery(patch: Record<string, string | number | undefined>) {
+function setQuery(patch: Record<string, string | number | undefined>, replace = false) {
   const next: Record<string, string> = {};
   const merged = {
     status: statusParam.value,
@@ -64,15 +64,41 @@ function setQuery(patch: Record<string, string | number | undefined>) {
     if (v === undefined || v === "" || (k === "page" && v === 1) || (k === "status" && v === "undetermined")) continue;
     next[k] = String(v);
   }
-  void router.push({ query: next });
+  void (replace ? router.replace({ query: next }) : router.push({ query: next }));
 }
 
+// Pencarian otomatis: berjalan setelah berhenti mengetik. Indeksnya butuh minimal 3 huruf per kata.
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+const tooShort = computed(() => {
+  const words = keyword.value.normalize("NFD").replace(/[\p{M}ـ]/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return keyword.value.trim() !== "" && !words.some((w) => [...w].length >= 3);
+});
+
+function searchNow() {
+  clearTimeout(searchTimer);
+  const q = keyword.value.trim();
+  if (q !== qParam.value && !tooShort.value) setQuery({ q, page: 1 }, true);
+}
+
+function searchSoon() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(searchNow, 400);
+}
+
+function clearSearch() {
+  keyword.value = "";
+  searchNow();
+}
+
+let loadSeq = 0;
+
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = "";
   try {
     const status = statusParam.value === "all" ? undefined : (statusParam.value as TabanniStatus);
-    list.value = await api.answers({
+    const result = await api.answers({
       status,
       year: yearParam.value,
       category: categoryParam.value,
@@ -80,18 +106,24 @@ async function load() {
       q: qParam.value,
       page: pageParam.value,
     });
+    if (seq !== loadSeq) return; // sudah ada permintaan yang lebih baru
+    list.value = result;
     selected.value = selected.value.filter((id) => pageIds.value.includes(id));
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat soal-jawab.";
+    if (seq === loadSeq) error.value = err instanceof ApiError ? err.message : "Gagal memuat soal-jawab.";
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
+
+// Tombol "kembali" mengubah kata kunci di URL; ketikan yang sedang berjalan tidak ditimpa.
+watch(qParam, (q) => {
+  if (keyword.value.trim() !== q) keyword.value = q;
+});
 
 watch(
   () => route.query,
   () => {
-    keyword.value = qParam.value;
     selected.value = [];
     void load();
   },
@@ -215,7 +247,10 @@ onMounted(() => {
   void api.categories().then((c) => (categories.value = c)).catch(() => {});
   window.addEventListener("keydown", onKeydown);
 });
-onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  window.removeEventListener("keydown", onKeydown);
+});
 
 const formatDate = (iso: string | null) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "tanpa tanggal";
@@ -290,29 +325,32 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
           </select>
         </label>
 
-        <form role="search" class="flex min-w-[240px] flex-1 items-center gap-2" @submit.prevent="setQuery({ q: keyword.trim(), page: 1 })">
+        <form role="search" class="min-w-[240px] flex-1" @submit.prevent="searchNow">
           <label for="cari" class="sr-only">Kata kunci Arab</label>
-          <div class="flex h-11 min-w-0 flex-1 items-center rounded-lg border border-base-300 bg-base-100 focus-within:border-primary">
+          <div class="field-group flex h-11 items-center rounded-field border border-base-300 bg-base-100">
             <Search :size="16" class="text-muted ml-3 shrink-0" aria-hidden="true" />
             <input
               id="cari"
               v-model="keyword"
               dir="rtl"
               lang="ar"
-              class="h-full min-w-0 flex-1 bg-transparent px-3 font-arabic text-lg focus:outline-none"
+              autocomplete="off"
+              enterkeyhint="search"
+              class="field-bare h-full min-w-0 flex-1 bg-transparent px-3 font-arabic text-lg"
               placeholder="كلمة البحث (٣ أحرف على الأقل)"
+              @input="searchSoon"
             />
+            <span v-if="tooShort" class="text-muted order-first shrink-0 pl-3 text-xs" role="status">min. 3 huruf</span>
             <button
-              v-if="qParam"
+              v-if="keyword"
               type="button"
               class="btn btn-ghost btn-sm mr-1 h-9 w-9 p-0"
               aria-label="Hapus kata kunci"
-              @click="keyword = ''; setQuery({ q: '', page: 1 })"
+              @click="clearSearch"
             >
               <X :size="16" aria-hidden="true" />
             </button>
           </div>
-          <button type="submit" class="btn btn-primary min-h-11">Cari</button>
         </form>
       </div>
     </header>

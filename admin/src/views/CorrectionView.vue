@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Image as ImageIcon, LoaderCircle, Mov
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router";
 import { api, ApiError, imageUrl, type Page } from "../api";
+import CorrectionProgress from "../components/CorrectionProgress.vue";
 
 const props = defineProps<{ slug: string; pdf: number }>();
 const router = useRouter();
@@ -23,9 +24,6 @@ const mobilePane = ref<"image" | "text">("text");
 
 const dirty = computed(() => page.value !== null && text.value !== savedText.value);
 const reviewed = computed(() => page.value?.review_status === "reviewed");
-const progress = computed(() =>
-  page.value && page.value.page_count > 0 ? Math.round((page.value.reviewed_count / page.value.page_count) * 100) : 0,
-);
 
 async function load(pdf: number) {
   loadError.value = "";
@@ -213,33 +211,26 @@ onBeforeRouteLeave(async () => {
     <p v-if="loadError" class="p-8" role="alert" style="color: var(--chip-text)">{{ loadError }}</p>
 
     <template v-else-if="page">
-      <!-- Atas: judul kitab dan progress memanjang. Navigasi dan status ada di bilah bawah panel. -->
+      <!-- Atas: judul kitab. Navigasi, status, dan progress ada di bilah bawah panel (di layar sempit, status dan progress tetap di atas). -->
       <section
         aria-label="Kitab yang sedang dikoreksi"
-        class="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-base-300 bg-base-100 px-4 py-3 sm:px-6"
+        class="flex flex-col gap-3 border-b border-base-300 bg-base-100 px-4 py-3 sm:px-6"
       >
-        <div class="flex min-w-0 flex-[1_1_auto] flex-col gap-0.5 lg:max-w-[50%] lg:flex-none">
-          <div class="text-muted truncate text-sm">
+        <div class="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div class="text-muted min-w-0 truncate text-sm">
             <RouterLink to="/koreksi" class="text-muted">Kitab</RouterLink> /
             <RouterLink :to="`/koreksi/${slug}`" class="text-muted" title="Daftar halaman">{{ page.book.alt_title ?? page.book.slug }}</RouterLink>
           </div>
-          <div dir="rtl" lang="ar" class="font-arabic truncate text-right text-[22px] font-semibold">{{ page.book.title }}</div>
+          <div dir="rtl" lang="ar" class="font-arabic truncate text-right text-[22px] font-semibold sm:max-w-[75%] sm:shrink-0">{{ page.book.title }}</div>
         </div>
-        <div class="flex min-w-[240px] flex-[1_1_280px] items-center gap-3">
+        <div class="flex items-center justify-between gap-3 lg:hidden">
           <span
-            class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold lg:hidden"
+            class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold"
             :style="reviewed ? 'background: var(--ok-bg); color: var(--ok-text)' : 'background: var(--chip-bg); color: var(--chip-text)'"
           >
             {{ reviewed ? "Sudah dikoreksi" : "Belum dikoreksi" }}
           </span>
-          <div
-            class="h-1.5 flex-1 overflow-hidden rounded-full bg-base-300"
-            role="img"
-            :aria-label="`${page.reviewed_count} dari ${page.page_count} halaman sudah dikoreksi`"
-          >
-            <div class="h-1.5 bg-primary transition-[width]" :style="{ width: `${progress}%` }" />
-          </div>
-          <span class="text-muted whitespace-nowrap text-sm">{{ page.reviewed_count }} / {{ page.page_count }} dikoreksi</span>
+          <CorrectionProgress :done="page.reviewed_count" :total="page.page_count" />
         </div>
       </section>
 
@@ -316,7 +307,7 @@ onBeforeRouteLeave(async () => {
 
         <section
           aria-label="Transkripsi"
-          class="flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100 lg:col-start-2 lg:row-start-1 lg:rounded-b-none"
+          class="field-group flex min-h-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-100 lg:col-start-2 lg:row-start-1 lg:rounded-b-none"
           :class="mobilePane === 'text' ? '' : 'max-lg:hidden'"
         >
           <div class="flex flex-wrap items-center gap-1.5 border-b border-base-300 px-3 py-2">
@@ -352,7 +343,7 @@ onBeforeRouteLeave(async () => {
             dir="rtl"
             lang="ar"
             spellcheck="false"
-            class="h-[calc(100dvh-330px)] min-h-[420px] w-full resize-none bg-base-100 px-4 py-5 font-arabic text-[21px] leading-[2.1] text-base-content focus:outline-none sm:px-6 lg:h-auto lg:min-h-0 lg:flex-1"
+            class="h-[calc(100dvh-330px)] min-h-[420px] field-bare w-full resize-none bg-base-100 px-4 py-5 font-arabic text-[21px] leading-[2.1] text-base-content sm:px-6 lg:h-auto lg:min-h-0 lg:flex-1"
           />
         </section>
 
@@ -385,8 +376,8 @@ onBeforeRouteLeave(async () => {
                   :placeholder="page.printed_page ?? '–'"
                 />
               </form>
-              <span class="text-muted pl-2 pr-3 text-sm max-sm:hidden">PDF {{ page.pdf_page }} / {{ page.page_count }}</span>
-              <span class="w-2 sm:hidden" aria-hidden="true" />
+              <span class="text-muted whitespace-nowrap pl-2 pr-3 text-sm max-sm:hidden lg:max-xl:hidden">PDF {{ page.pdf_page }} / {{ page.page_count }}</span>
+              <span class="w-2 sm:max-lg:hidden xl:hidden" aria-hidden="true" />
               <RouterLink
                 v-if="page.next_pdf !== null"
                 :to="`/koreksi/${slug}/${page.next_pdf}`"
@@ -400,7 +391,7 @@ onBeforeRouteLeave(async () => {
               </span>
             </div>
             <span
-              class="inline-flex items-center rounded-full px-3 py-1.5 text-sm font-bold max-lg:hidden"
+              class="inline-flex items-center whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-bold max-lg:hidden"
               :style="reviewed ? 'background: var(--ok-bg); color: var(--ok-text)' : 'background: var(--chip-bg); color: var(--chip-text)'"
             >
               {{ reviewed ? "Sudah dikoreksi" : "Belum dikoreksi" }}
@@ -410,6 +401,7 @@ onBeforeRouteLeave(async () => {
           <div
             class="flex items-center justify-end gap-2 max-lg:ml-auto lg:col-start-2 lg:row-start-2 lg:min-h-16 lg:rounded-b-box lg:border lg:border-t-0 lg:border-base-300 lg:bg-base-200 lg:px-3"
           >
+            <CorrectionProgress :done="page.reviewed_count" :total="page.page_count" class="mr-auto max-lg:hidden" />
             <button
               v-if="reviewed"
               type="button"

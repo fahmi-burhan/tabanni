@@ -116,6 +116,18 @@ body {
   outline-offset: 2px;
 }
 
+/* Kolom isian: satu garis fokus yang menempel di tepi kolom, bukan cincin terpisah di luarnya. */
+:is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus,
+.field-group:has(.field-bare:focus) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+/* Isian di dalam .field-group: garis fokus digambar oleh pembungkusnya. */
+:is(input, textarea).field-bare.field-bare:focus {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
