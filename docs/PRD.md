@@ -180,7 +180,7 @@ Keputusan 2026-12-03:
 - Kategori soal-jawab memakai daftar kategori yang SAMA dengan kitab (tabel `answer_categories`, satu soal-jawab boleh beberapa kategori).
 - Bagian situs sumber disimpan sebagai `source_section` (diambil otomatis dari URL, jadi fakta sumber, bukan tebakan): `political` (political-questions), `jurisprudence` (jurisprudence-questions), `ideological` (ideological-questions), `general` (ameer-cmo-site), `other` (lainnya).
 - Daftar kategori (nama Inggris): political analysis, social system, economic system, da'wah method, system of government, jurisprudence (worship termasuk zakat, transactions, judiciary and punishments), usul al-fiqh, tsaqafa (hadith, qur'an, arabic, creed), thought, jihad and foreign relations, medicine and daily life.
-- Soal-jawab di political analysis, social system, economic system, dan da'wah method berstatus tabanni; sisanya belum ditentukan.
+- Soal-jawab di political analysis, social system, economic system, da'wah method, dan system of government berstatus tabanni; sisanya belum ditentukan.
 - Pengisian kategori 817 soal-jawab: Claude boleh mengusulkan kategori, tetapi usulan baru berlaku setelah disetujui admin. Daftar kategori (taksonomi) tetap ditentukan admin.
 
 - Kelola kategori, kitab (termasuk jenis dan status tabanni), edisi (termasuk memilih edisi aktif), dan bab.
