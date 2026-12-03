@@ -127,7 +127,7 @@ const logTotal = ref(0);
 const logPage = ref(1);
 const logPerPage = ref(50);
 const logToken = ref<number | "">("");
-const logStatus = ref<LogStatus | "">("");
+const logStatus = ref<LogStatus | "empty" | "">("");
 const logPages = computed(() => Math.max(Math.ceil(logTotal.value / logPerPage.value), 1));
 
 async function loadLogs() {
@@ -161,6 +161,12 @@ const LOG_STATUS: Record<LogStatus, { label: string; style: string }> = {
   error: { label: "galat", style: "background: var(--chip-bg); color: var(--chip-text)" },
   quota_exceeded: { label: "kuota habis", style: "background: var(--color-base-300); color: var(--muted)" },
 };
+
+/** Pencarian menampilkan jumlah hasilnya; 0 hasil ditandai seperti galat supaya mudah ditemukan. */
+function logChip(l: AccessLog) {
+  if (l.status !== "ok" || l.result_count === null) return LOG_STATUS[l.status];
+  return { label: `${l.result_count} hasil`, style: LOG_STATUS[l.result_count === 0 ? "error" : "ok"].style };
+}
 
 onMounted(() => {
   void loadTokens();
@@ -411,6 +417,7 @@ onMounted(() => {
             <select v-model="logStatus" class="select select-sm h-11 min-h-11 w-full border-base-300 md:w-36">
               <option value="">Semua</option>
               <option v-for="(v, k) in LOG_STATUS" :key="k" :value="k">{{ v.label }}</option>
+              <option value="empty">0 hasil</option>
             </select>
           </label>
         </div>
@@ -421,8 +428,8 @@ onMounted(() => {
         <li v-for="l in logs" :key="l.id" class="flex flex-col gap-1 px-4 py-3">
           <div class="flex items-center justify-between gap-2">
             <code class="text-sm font-bold">{{ l.tool }}</code>
-            <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold" :style="LOG_STATUS[l.status].style">
-              {{ LOG_STATUS[l.status].label }}
+            <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold" :style="logChip(l).style">
+              {{ logChip(l).label }}
             </span>
           </div>
           <div class="text-muted text-sm">{{ l.token_name }} · {{ localTime(l.created_at) }}</div>
@@ -450,8 +457,8 @@ onMounted(() => {
                 <span v-else class="text-muted">–</span>
               </td>
               <td>
-                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold" :style="LOG_STATUS[l.status].style">
-                  {{ LOG_STATUS[l.status].label }}
+                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold" :style="logChip(l).style">
+                  {{ logChip(l).label }}
                 </span>
               </td>
             </tr>

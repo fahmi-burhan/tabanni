@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { DB } from "../db/connection.ts";
 import { checkSession, createSession, deleteSession, LoginLimiter, safeEqual, SESSION_TTL_DAYS, verifyPassword } from "./auth.ts";
 import { createToken, DEFAULT_DAILY_QUOTA, listLogs, listTokens, revokeToken, rotateToken, setQuota } from "../access/access.ts";
-import { changeAnswerCategories, getAnswer, setAnswerStatus } from "../answers/query.ts";
+import { changeAnswerCategories, decideSuggestions, getAnswer, setAnswerStatus } from "../answers/query.ts";
 import { SOURCE_SECTIONS } from "../answers/section.ts";
 import { BOOK_TYPES, TABANNI_STATUSES } from "../importer/book-metadata.ts";
 import { NotFoundError } from "../library/library.ts";
@@ -181,7 +181,12 @@ export function createAdminRouter(opts: AdminOptions): Router {
     res.json(updateBook(opts.contentDb, String(req.params.slug), body.data));
   });
 
-  const CategoryBody = z.object({ name: text(100).min(1), description: text(1000).default("") });
+  const CategoryBody = z.object({
+    name: text(100).min(1),
+    description: text(1000).default(""),
+    parent_id: z.number().int().positive().nullable().default(null),
+    answer_status: z.enum(["tabanni", "not_tabanni"]).nullable().default(null),
+  });
   api.get("/categories", requireAdmin, (_req, res) => {
     res.json(listCategoriesForAdmin(opts.contentDb));
   });
@@ -217,6 +222,7 @@ export function createAdminRouter(opts: AdminOptions): Router {
     q: z.string().max(200).optional(),
     category: z.union([z.literal("none"), z.coerce.number().int().positive()]).optional(),
     section: z.enum(SOURCE_SECTIONS).optional(),
+    suggested: z.coerce.number().int().positive().optional(),
     page: z.coerce.number().int().min(1).optional(),
     per_page: z.coerce.number().int().min(1).max(200).optional(),
   });
@@ -249,6 +255,19 @@ export function createAdminRouter(opts: AdminOptions): Router {
     const body = CategoriesBody.safeParse(req.body);
     if (!body.success) return void invalid(res);
     res.json({ changed: changeAnswerCategories(opts.contentDb, body.data.ids, body.data) });
+  });
+
+  const SuggestionsBody = z.object({
+    category_id: z.number().int().positive(),
+    action: z.enum(["approve", "reject"]),
+    /** Kosong = semua usulan kategori itu. */
+    ids: z.array(z.number().int().positive()).min(1).max(1000).optional(),
+  });
+  api.put("/answers/suggestions", requireAdmin, (req, res) => {
+    const body = SuggestionsBody.safeParse(req.body);
+    if (!body.success) return void invalid(res);
+    const { category_id, action, ids } = body.data;
+    res.json({ changed: decideSuggestions(opts.contentDb, category_id, action === "approve", ids) });
   });
 
   api.put("/answers/status", requireAdmin, (req, res) => {
@@ -315,7 +334,7 @@ export function createAdminRouter(opts: AdminOptions): Router {
 
   const LogQuery = z.object({
     token: z.coerce.number().int().positive().optional(),
-    status: z.enum(["ok", "error", "quota_exceeded"]).optional(),
+    status: z.enum(["ok", "error", "quota_exceeded", "empty"]).optional(),
     page: z.coerce.number().int().min(1).optional(),
   });
   api.get("/logs", requireAdmin, (req, res) => {

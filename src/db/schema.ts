@@ -10,7 +10,11 @@ export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS categories (
   id          INTEGER PRIMARY KEY,
   name        TEXT NOT NULL UNIQUE,
-  description TEXT NOT NULL DEFAULT ''
+  description TEXT NOT NULL DEFAULT '',
+  -- Kategori induk (satu tingkat). Menyaring induk ikut mencakup anak-anaknya.
+  parent_id   INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  -- Status tabanni yang otomatis diberikan ke soal-jawab "undetermined" saat kategori ini dipasang.
+  answer_status TEXT
 );
 
 CREATE TABLE IF NOT EXISTS books (
@@ -108,6 +112,16 @@ CREATE TABLE IF NOT EXISTS answer_categories (
   PRIMARY KEY (answer_id, category_id)
 );
 CREATE INDEX IF NOT EXISTS answer_categories_category_idx ON answer_categories(category_id);
+
+-- Usulan kategori (mis. dari AI). Baru berlaku setelah disetujui admin; yang ditolak disimpan supaya tidak diusulkan lagi.
+CREATE TABLE IF NOT EXISTS answer_category_suggestions (
+  answer_id   INTEGER NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  is_rejected INTEGER NOT NULL DEFAULT 0 CHECK (is_rejected IN (0, 1)),
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (answer_id, category_id)
+);
+CREATE INDEX IF NOT EXISTS answer_category_suggestions_idx ON answer_category_suggestions(category_id, is_rejected);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS answers_fts USING fts5(
   search_text,

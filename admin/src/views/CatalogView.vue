@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { BookOpen, Pencil, Plus, Tags, Trash2, X } from "lucide-vue-next";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
-import { api, ApiError, STATUS_LABEL, type Book, type Category, type TabanniStatus } from "../api";
+import { api, ApiError, STATUS_LABEL, type Book, type Category, type CategoryFields, type TabanniStatus } from "../api";
+import CategoryFormFields from "../components/CategoryFormFields.vue";
 import { statusChipStyle } from "../ui";
 
 const route = useRoute();
@@ -26,11 +27,14 @@ async function load() {
 onMounted(load);
 
 // Kategori: tambah, ubah di tempat, hapus dengan konfirmasi.
-const newName = ref("");
-const newDescription = ref("");
+const emptyFields = (): CategoryFields => ({ name: "", description: "", parent_id: null, answer_status: null });
+const created = reactive(emptyFields());
 const editingId = ref<number | null>(null);
-const editName = ref("");
-const editDescription = ref("");
+const edited = reactive(emptyFields());
+/** Induk yang boleh dipilih: kategori tingkat atas selain dirinya sendiri. */
+const parentsFor = (id: number | null) => categories.value.filter((c) => c.parent_id === null && c.id !== id);
+const hasChildren = (id: number) => categories.value.some((c) => c.parent_id === id);
+const trimmed = (f: CategoryFields): CategoryFields => ({ ...f, name: f.name.trim(), description: f.description.trim() });
 const deleteDialog = ref<HTMLDialogElement | null>(null);
 const toDelete = ref<Category | null>(null);
 
@@ -51,24 +55,25 @@ async function run(action: () => Promise<unknown>, done: string) {
 }
 
 async function addCategory() {
-  const name = newName.value.trim();
-  if (!name) return;
-  if (await run(() => api.createCategory(name, newDescription.value.trim()), `Kategori "${name}" ditambahkan.`)) {
-    newName.value = "";
-    newDescription.value = "";
-  }
+  const data = trimmed(created);
+  if (!data.name) return;
+  if (await run(() => api.createCategory(data), `Kategori "${data.name}" ditambahkan.`)) Object.assign(created, emptyFields());
 }
 
 function startEdit(c: Category) {
   editingId.value = c.id;
-  editName.value = c.name;
-  editDescription.value = c.description;
+  Object.assign(edited, {
+    name: c.name,
+    description: c.description,
+    parent_id: c.parent_id,
+    answer_status: c.answer_status,
+  });
 }
 
 async function saveEdit(c: Category) {
-  const name = editName.value.trim();
-  if (!name) return;
-  if (await run(() => api.updateCategory(c.id, name, editDescription.value.trim()), `Kategori "${name}" disimpan.`)) editingId.value = null;
+  const data = trimmed(edited);
+  if (!data.name) return;
+  if (await run(() => api.updateCategory(c.id, data), `Kategori "${data.name}" disimpan.`)) editingId.value = null;
 }
 
 function askDelete(c: Category) {
@@ -143,39 +148,35 @@ async function confirmDelete() {
     <!-- Kategori -->
     <template v-else>
       <form class="flex flex-wrap items-end gap-3 rounded-box border border-base-300 bg-base-100 p-4 sm:p-5" @submit.prevent="addCategory">
-        <label class="flex min-w-[200px] flex-[1_1_200px] flex-col gap-1.5">
-          <span class="text-sm font-bold">Nama kategori (bahasa Inggris)</span>
-          <input v-model="newName" required maxlength="100" class="input h-11 w-full border-base-300" placeholder="mis. economy" />
-        </label>
-        <label class="flex min-w-[200px] flex-[2_1_300px] flex-col gap-1.5">
-          <span class="text-sm font-bold">Deskripsi</span>
-          <input v-model="newDescription" maxlength="1000" dir="auto" class="input h-11 w-full border-base-300" />
-        </label>
-        <button type="submit" class="btn btn-primary min-h-11 gap-2 max-sm:w-full" :disabled="busy || !newName.trim()">
+        <CategoryFormFields :fields="created" :parents="parentsFor(null)" />
+        <button type="submit" class="btn btn-primary min-h-11 gap-2 max-sm:w-full" :disabled="busy || !created.name.trim()">
           <Plus :size="18" aria-hidden="true" />Tambah
         </button>
       </form>
 
       <ul class="divide-y divide-base-300 overflow-hidden rounded-box border border-base-300 bg-base-100">
         <li v-if="!categories.length" class="text-muted px-4 py-8 text-center">Belum ada kategori.</li>
-        <li v-for="c in categories" :key="c.id" class="px-4 py-3">
+        <li v-for="c in categories" :key="c.id" class="px-4 py-3" :class="c.parent_id ? 'pl-9 sm:pl-12' : ''">
           <form v-if="editingId === c.id" class="flex flex-wrap items-end gap-3" @submit.prevent="saveEdit(c)">
-            <label class="flex flex-[1_1_180px] flex-col gap-1.5">
-              <span class="text-sm font-bold">Nama</span>
-              <input v-model="editName" required maxlength="100" class="input h-11 w-full border-base-300" />
-            </label>
-            <label class="flex flex-[2_1_260px] flex-col gap-1.5">
-              <span class="text-sm font-bold">Deskripsi</span>
-              <input v-model="editDescription" maxlength="1000" dir="auto" class="input h-11 w-full border-base-300" />
-            </label>
+            <CategoryFormFields :fields="edited" :parents="hasChildren(c.id) ? [] : parentsFor(c.id)" />
             <div class="flex gap-2">
               <button type="button" class="btn btn-ghost min-h-11 gap-1" @click="editingId = null"><X :size="16" aria-hidden="true" />Batal</button>
-              <button type="submit" class="btn btn-primary min-h-11" :disabled="busy || !editName.trim()">Simpan</button>
+              <button type="submit" class="btn btn-primary min-h-11" :disabled="busy || !edited.name.trim()">Simpan</button>
             </div>
           </form>
           <div v-else class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div class="min-w-0 flex-[1_1_220px]">
-              <div class="font-bold">{{ c.name }}</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span :class="c.parent_id ? '' : 'font-bold'">{{ c.name }}</span>
+                <span
+                  v-if="c.answer_status"
+                  class="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                  :style="statusChipStyle(c.answer_status)"
+                  title="Status yang otomatis diberikan ke soal-jawab di kategori ini"
+                >
+                  soal-jawab: {{ STATUS_LABEL[c.answer_status] }}
+                </span>
+              </div>
               <div v-if="c.description" dir="auto" class="text-muted text-sm">{{ c.description }}</div>
             </div>
             <span class="text-muted text-sm">{{ c.book_count }} kitab · {{ c.answer_count }} soal-jawab</span>
@@ -200,6 +201,8 @@ async function confirmDelete() {
             {{ toDelete.book_count }} kitab dan {{ toDelete.answer_count }} soal-jawab akan kehilangan kategori ini.
           </template>
           Kitab dan soal-jawabnya sendiri tidak terhapus.
+          <template v-if="hasChildren(toDelete.id)">Kategori di bawahnya tetap ada dan menjadi kategori utama.</template>
+          <template v-if="toDelete.suggestion_count">{{ toDelete.suggestion_count }} usulan untuk kategori ini ikut terhapus.</template>
         </p>
         <div class="modal-action">
           <button type="button" class="btn btn-ghost min-h-11" @click="deleteDialog?.close()">Batal</button>

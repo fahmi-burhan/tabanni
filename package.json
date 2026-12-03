@@ -12,6 +12,7 @@
     "search": "node src/cli/search.ts",
     "fetch:answers": "node src/cli/fetch-answers.ts",
     "import:answers": "node src/cli/import-answers.ts",
+    "suggest:categories": "node --env-file-if-exists=.env src/cli/suggest-categories.ts",
     "answer-status": "node src/cli/answer-status.ts",
     "mcp": "node src/mcp/stdio.ts",
     "start": "node --env-file-if-exists=.env src/http/server.ts",

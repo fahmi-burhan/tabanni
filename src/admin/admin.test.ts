@@ -229,7 +229,7 @@ describe("API admin", () => {
     expect(t1.web_url).toBe(`${base}/mcp/${t1.token}`);
     expect(verifyToken(accessDb, t1.token)?.name).toBe("Penguji");
 
-    logCall(accessDb, t1.id, "search", { query: "الشورى" }, "ok");
+    logCall(accessDb, t1.id, "search", { query: "الشورى" }, "ok", 0);
     logCall(accessDb, t1.id, "get_page", {}, "quota_exceeded");
     const list = await (await call("GET", "/tokens")).json();
     const row = list.tokens.find((t: { id: number }) => t.id === t1.id);
@@ -268,6 +268,12 @@ describe("API admin", () => {
     const c1 = await call("POST", "/categories", { name: "economy", description: "اقتصاد" });
     expect(c1.status).toBe(201);
     expect((await call("POST", "/categories", { name: "economy" })).status).toBe(409);
+    // Kategori bertingkat: satu tingkat saja.
+    const child = await call("POST", "/categories", { name: "money", parent_id: c1.data.id });
+    expect(child.status).toBe(201);
+    expect((await call("POST", "/categories", { name: "gold", parent_id: child.data.id })).status).toBe(409);
+    expect((await call("PUT", `/categories/${c1.data.id}`, { name: "economy", parent_id: c1.data.id })).status).toBe(409);
+    expect((await call("DELETE", `/categories/${child.data.id}`)).status).toBe(200);
     const c2 = await call("POST", "/categories", { name: "education" });
 
     const detail = await call("GET", "/books/uji");

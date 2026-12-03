@@ -49,9 +49,16 @@ export interface Category {
   id: number;
   name: string;
   description: string;
+  parent_id: number | null;
+  /** Status yang otomatis diberikan ke soal-jawab yang belum ditentukan saat kategori dipasang. */
+  answer_status: TabanniStatus | null;
   book_count: number;
   answer_count: number;
+  /** Usulan yang menunggu keputusan admin. */
+  suggestion_count: number;
 }
+
+export type CategoryFields = Pick<Category, "name" | "description" | "parent_id" | "answer_status">;
 
 export interface Edition {
   id: number;
@@ -115,6 +122,7 @@ export interface AnswerRow {
   tabanni_status: TabanniStatus;
   source_section: SourceSection | null;
   categories: string[];
+  suggestions: string[];
   source_url: string;
   snippet: string | null;
 }
@@ -129,7 +137,7 @@ export interface AnswerList {
   sections: { section: SourceSection | null; count: number }[];
 }
 
-export interface Answer extends Omit<AnswerRow, "snippet"> {
+export interface Answer extends Omit<AnswerRow, "snippet" | "suggestions"> {
   pdf_url: string | null;
   question: string | null;
   answer: string | null;
@@ -142,6 +150,7 @@ export interface AnswerFilter {
   q?: string;
   category?: string;
   section?: string;
+  suggested?: string;
   page?: number;
 }
 
@@ -180,6 +189,7 @@ export interface AccessLog {
   tool: string;
   args: string | null;
   status: LogStatus;
+  result_count: number | null;
   created_at: string;
 }
 
@@ -213,9 +223,8 @@ export const api = {
   book: (slug: string) => request<BookDetail>("GET", `/books/${slug}`),
   updateBook: (slug: string, data: BookFields) => request<BookDetail>("PUT", `/books/${slug}`, data),
   categories: () => request<Category[]>("GET", "/categories"),
-  createCategory: (name: string, description: string) => request<{ id: number }>("POST", "/categories", { name, description }),
-  updateCategory: (id: number, name: string, description: string) =>
-    request<{ id: number }>("PUT", `/categories/${id}`, { name, description }),
+  createCategory: (data: CategoryFields) => request<{ id: number }>("POST", "/categories", data),
+  updateCategory: (id: number, data: CategoryFields) => request<{ id: number }>("PUT", `/categories/${id}`, data),
   deleteCategory: (id: number) => request<{ ok: true }>("DELETE", `/categories/${id}`),
   updateEdition: (id: number, data: { name: string; publisher: string | null; year: string | null }) =>
     request<BookDetail>("PUT", `/editions/${id}`, data),
@@ -225,10 +234,12 @@ export const api = {
   rotateToken: (id: number) => request<IssuedToken>("POST", `/tokens/${id}/rotate`),
   revokeToken: (id: number) => request<{ ok: true }>("POST", `/tokens/${id}/revoke`),
   setQuota: (id: number, daily_quota: number) => request<{ ok: true }>("PUT", `/tokens/${id}/quota`, { daily_quota }),
-  logs: (f: { token?: number; status?: LogStatus; page?: number }) =>
+  logs: (f: { token?: number; status?: LogStatus | "empty"; page?: number }) =>
     request<{ items: AccessLog[]; total: number; page: number; per_page: number }>("GET", `/logs${qs({ ...f })}`),
   answers: (f: AnswerFilter) => request<AnswerList>("GET", `/answers${qs({ ...f })}`),
   answer: (id: number) => request<Answer>("GET", `/answers/${id}`),
+  decideSuggestions: (categoryId: number, action: "approve" | "reject", ids?: number[]) =>
+    request<{ changed: number }>("PUT", "/answers/suggestions", { category_id: categoryId, action, ids }),
   changeAnswerCategories: (ids: number[], add: number[], remove: number[]) =>
     request<{ changed: number }>("PUT", "/answers/categories", { ids, add, remove }),
   setAnswerStatus: (ids: number[], status: TabanniStatus) =>

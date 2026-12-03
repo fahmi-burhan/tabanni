@@ -8,3 +8,6 @@ export const statusChipStyle = (s: TabanniStatus | string) =>
     : s === "undetermined"
       ? "background: var(--chip-bg); color: var(--chip-text)"
       : "background: var(--color-base-300); color: var(--muted)";
+
+/** Nama kategori untuk pilihan <select>: kategori anak menjorok ke dalam. */
+export const categoryOption = (c: { name: string; parent_id: number | null }) => (c.parent_id ? `\u00a0\u00a0\u00a0${c.name}` : c.name);

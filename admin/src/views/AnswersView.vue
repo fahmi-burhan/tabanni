@@ -12,7 +12,7 @@ import {
   type Category,
   type TabanniStatus,
 } from "../api";
-import { statusChipStyle } from "../ui";
+import { categoryOption, statusChipStyle } from "../ui";
 
 const route = useRoute();
 const router = useRouter();
@@ -26,6 +26,8 @@ const yearParam = computed(() => String(route.query.year ?? ""));
 const qParam = computed(() => String(route.query.q ?? ""));
 const categoryParam = computed(() => String(route.query.category ?? ""));
 const sectionParam = computed(() => String(route.query.section ?? ""));
+
+const suggestedParam = computed(() => String(route.query.suggested ?? ""));
 
 const categories = ref<Category[]>([]);
 const categoryName = (id: number) => categories.value.find((c) => c.id === id)?.name ?? `#${id}`;
@@ -56,6 +58,7 @@ function setQuery(patch: Record<string, string | number | undefined>, replace = 
     year: yearParam.value,
     category: categoryParam.value,
     section: sectionParam.value,
+    suggested: suggestedParam.value,
     q: qParam.value,
     page: pageParam.value,
     ...patch,
@@ -103,6 +106,7 @@ async function load() {
       year: yearParam.value,
       category: categoryParam.value,
       section: sectionParam.value,
+      suggested: suggestedParam.value,
       q: qParam.value,
       page: pageParam.value,
     });
@@ -182,12 +186,8 @@ async function applyCategory(ids: number[], categoryId: number, mode: "add" | "r
     const { changed } = await api.changeAnswerCategories(ids, mode === "add" ? [categoryId] : [], mode === "remove" ? [categoryId] : []);
     const name = categoryName(categoryId);
     notice.value = mode === "add" ? `Kategori "${name}" diberikan ke ${changed} soal-jawab.` : `Kategori "${name}" dilepas dari ${changed} soal-jawab.`;
-    if (active.value && ids.includes(active.value.id)) {
-      const cats = new Set(active.value.categories);
-      if (mode === "add") cats.add(name);
-      else cats.delete(name);
-      active.value = { ...active.value, categories: [...cats].sort() };
-    }
+    // Dibaca ulang karena status bisa ikut berubah mengikuti kategori.
+    if (active.value && ids.includes(active.value.id)) active.value = await api.answer(active.value.id);
     categories.value = await api.categories();
     await load();
   } catch (err) {
@@ -203,6 +203,42 @@ function onBulkCategory(event: Event, mode: "add" | "remove") {
   el.value = "";
   if (id) void applyCategory([...selected.value], id, mode);
 }
+
+// Usulan kategori: pilih satu kategori, baca daftarnya, tolak yang keliru, lalu setujui sisanya.
+const withSuggestions = computed(() => categories.value.filter((c) => c.suggestion_count > 0));
+const suggestionTotal = computed(() => withSuggestions.value.reduce((n, c) => n + c.suggestion_count, 0));
+const suggested = computed(() => categories.value.find((c) => String(c.id) === suggestedParam.value) ?? null);
+/** "Setujui semua" berlaku untuk seluruh usulan kategori, jadi hanya muncul bila daftar tidak sedang disaring lagi. */
+const showsAllSuggestions = computed(() => suggested.value !== null && list.value?.total === suggested.value.suggestion_count);
+const approveDialog = ref<HTMLDialogElement | null>(null);
+
+function reviewSuggestions(id: string) {
+  clearTimeout(searchTimer);
+  keyword.value = "";
+  setQuery({ suggested: id, status: id ? "all" : "undetermined", year: "", category: "", section: "", q: "", page: 1 });
+}
+
+async function decide(action: "approve" | "reject", ids?: number[]) {
+  const c = suggested.value;
+  if (!c) return;
+  approveDialog.value?.close();
+  busy.value = true;
+  notice.value = "";
+  try {
+    const { changed } = await api.decideSuggestions(c.id, action, ids);
+    notice.value = `${changed} usulan "${c.name}" ${action === "approve" ? "disetujui" : "ditolak"}.`;
+    selected.value = [];
+    categories.value = await api.categories();
+    await load();
+    if (list.value && list.value.items.length === 0 && pageParam.value > 1) setQuery({ page: pageParam.value - 1 });
+  } catch (err) {
+    notice.value = err instanceof ApiError ? err.message : "Gagal menyimpan keputusan.";
+  } finally {
+    busy.value = false;
+  }
+}
+
+const activeSuggestions = computed(() => list.value?.items.find((a) => a.id === activeId.value)?.suggestions ?? []);
 
 /** Kategori untuk item yang sedang dibaca: klik chip untuk memasang/melepas. */
 function toggleActiveCategory(c: Category) {
@@ -307,7 +343,7 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
           >
             <option value="">Semua kategori</option>
             <option value="none">Belum berkategori</option>
-            <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }} ({{ c.answer_count }})</option>
+            <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ categoryOption(c) }} ({{ c.answer_count }})</option>
           </select>
         </label>
 
@@ -355,6 +391,75 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
       </div>
     </header>
 
+    <section
+      v-if="suggestionTotal || suggested"
+      aria-label="Usulan kategori"
+      class="mx-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-box border border-primary/40 bg-base-100 p-4 sm:mx-6"
+    >
+      <div class="min-w-0 flex-[1_1_260px]">
+        <div class="font-bold">{{ suggestionTotal }} usulan kategori menunggu persetujuan</div>
+        <p class="text-muted text-sm">
+          <template v-if="!suggested">Pilih satu kategori untuk memeriksa daftarnya.</template>
+          <template v-else-if="!suggested.suggestion_count">Usulan "{{ suggested.name }}" sudah selesai. Pilih kategori lain untuk lanjut.</template>
+          <template v-else>
+            Centang yang keliru lalu tolak, kemudian setujui sisanya.
+            <template v-if="suggested.answer_status">
+              Yang belum ditentukan otomatis menjadi <b>{{ STATUS_LABEL[suggested.answer_status] }}</b>.
+            </template>
+          </template>
+        </p>
+      </div>
+      <select
+        class="select h-11 w-full border-base-300 sm:w-64"
+        aria-label="Kategori yang diperiksa usulannya"
+        :value="suggestedParam"
+        @change="reviewSuggestions(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">{{ suggested ? "Tutup daftar usulan" : "Pilih kategori…" }}</option>
+        <option v-for="c in categories.filter((x) => x.suggestion_count || x === suggested)" :key="c.id" :value="String(c.id)">
+          {{ c.name }} ({{ c.suggestion_count }})
+        </option>
+      </select>
+      <div v-if="suggested && list?.total" class="flex flex-wrap gap-2 max-sm:w-full">
+        <template v-if="selected.length">
+          <button type="button" class="btn min-h-11 border-base-300 bg-base-100 max-sm:flex-1" :disabled="busy" @click="decide('reject', selected)">
+            <X :size="16" aria-hidden="true" />Tolak {{ selected.length }}
+          </button>
+          <button type="button" class="btn btn-primary min-h-11 max-sm:flex-1" :disabled="busy" @click="decide('approve', selected)">
+            <Check :size="16" aria-hidden="true" />Setujui {{ selected.length }}
+          </button>
+        </template>
+        <button
+          v-else-if="showsAllSuggestions"
+          type="button"
+          class="btn btn-primary min-h-11 max-sm:w-full"
+          :disabled="busy"
+          @click="approveDialog?.showModal()"
+        >
+          <Check :size="16" aria-hidden="true" />Setujui semua ({{ suggested.suggestion_count }})
+        </button>
+      </div>
+    </section>
+
+    <dialog ref="approveDialog" class="modal modal-bottom sm:modal-middle" aria-labelledby="judul-setujui">
+      <div v-if="suggested" class="modal-box flex flex-col gap-3">
+        <h2 id="judul-setujui" class="text-lg font-bold">Setujui {{ suggested.suggestion_count }} usulan "{{ suggested.name }}"?</h2>
+        <p>
+          Kategori ini dipasang ke semua soal-jawab di daftar.
+          <template v-if="suggested.answer_status">
+            Yang statusnya belum ditentukan menjadi {{ STATUS_LABEL[suggested.answer_status] }}{{
+              suggested.answer_status === "tabanni" ? " dan mulai ikut dicari oleh MCP" : ""
+            }}.
+          </template>
+        </p>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost min-h-11" @click="approveDialog?.close()">Batal</button>
+          <button type="button" class="btn btn-primary min-h-11" @click="decide('approve')">Setujui semua</button>
+        </div>
+      </div>
+      <form method="dialog" class="modal-backdrop"><button aria-label="Tutup">tutup</button></form>
+    </dialog>
+
     <p v-if="notice && activeId === null" class="mx-4 mt-3 sm:mx-6 rounded-lg px-4 py-2 text-sm" style="background: var(--ok-bg); color: var(--ok-text)" role="status">
       {{ notice }}
     </p>
@@ -388,7 +493,7 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
               @change="onBulkCategory($event, 'add')"
             >
               <option value="">Beri kategori…</option>
-              <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
+              <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ categoryOption(c) }}</option>
             </select>
             <select
               class="select select-sm h-11 min-h-11 w-44 border-base-300"
@@ -397,7 +502,7 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
               @change="onBulkCategory($event, 'remove')"
             >
               <option value="">Lepas kategori…</option>
-              <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
+              <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ categoryOption(c) }}</option>
             </select>
             <button type="button" class="btn btn-ghost btn-sm min-h-11" @click="selected = []">Batal</button>
           </template>
@@ -442,6 +547,12 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
                 <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" :style="statusChipStyle(a.tabanni_status)">{{ STATUS_LABEL[a.tabanni_status] }}</span>
                 <span v-if="a.source_section" class="text-muted text-xs">{{ SECTION_LABEL[a.source_section] }}</span>
                 <span v-for="c in a.categories" :key="c" class="rounded-full bg-base-200 px-2.5 py-0.5 text-xs">{{ c }}</span>
+                <span
+                  v-for="c in a.suggestions"
+                  :key="`usulan-${c}`"
+                  class="text-muted rounded-full border border-dashed border-current px-2.5 py-0.5 text-xs"
+                  >usulan: {{ c }}</span
+                >
               </span>
             </button>
           </li>
@@ -500,10 +611,13 @@ const snippetParts = (s: string) => s.split(/(\[[^\]]*\])/).map((part) => ({ hit
                 :key="c.id"
                 type="button"
                 class="flex min-h-9 items-center gap-1 rounded-full border px-3 text-sm"
-                :class="active.categories.includes(c.name) ? 'border-primary bg-primary text-primary-content' : 'border-base-300 bg-base-100 hover:bg-base-200'"
+                :class="[
+                  active.categories.includes(c.name) ? 'border-primary bg-primary text-primary-content' : 'bg-base-100 hover:bg-base-200',
+                  !active.categories.includes(c.name) && (activeSuggestions.includes(c.name) ? 'border-dashed border-primary' : 'border-base-300'),
+                ]"
                 :aria-pressed="active.categories.includes(c.name)"
                 :disabled="busy"
-                :title="c.description || undefined"
+                :title="activeSuggestions.includes(c.name) ? 'Diusulkan. Klik untuk menyetujui.' : c.description || undefined"
                 @click="toggleActiveCategory(c)"
               >
                 <Check v-if="active.categories.includes(c.name)" :size="14" aria-hidden="true" />{{ c.name }}

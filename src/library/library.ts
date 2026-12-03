@@ -11,18 +11,26 @@ export class NotFoundError extends Error {}
 
 export interface Category {
   name: string;
+  /** Kategori induk; menyaring induk ikut mencakup anak-anaknya. */
+  parent: string | null;
   description: string;
   book_count: number;
   answer_count: number;
 }
 
+/** Jumlah kitab dan soal-jawab per kategori (alias c), termasuk yang ada di kategori anaknya. */
+export const CATEGORY_COUNTS = `
+  (SELECT COUNT(DISTINCT bc.book_id) FROM book_categories bc JOIN categories x ON x.id = bc.category_id
+    WHERE c.id IN (x.id, x.parent_id)) AS book_count,
+  (SELECT COUNT(DISTINCT ac.answer_id) FROM answer_categories ac JOIN categories x ON x.id = ac.category_id
+    WHERE c.id IN (x.id, x.parent_id)) AS answer_count`;
+
 export function listCategories(db: DB): Category[] {
   return db
     .prepare(
-      `SELECT c.name, c.description,
-              (SELECT COUNT(*) FROM book_categories bc WHERE bc.category_id = c.id) AS book_count,
-              (SELECT COUNT(*) FROM answer_categories ac WHERE ac.category_id = c.id) AS answer_count
-       FROM categories c ORDER BY c.name`,
+      `SELECT c.name, parent.name AS parent, c.description, ${CATEGORY_COUNTS}
+       FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id
+       ORDER BY COALESCE(parent.name, c.name), parent.name IS NOT NULL, c.name`,
     )
     .all() as Category[];
 }

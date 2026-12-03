@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS access_logs (
   tool       TEXT NOT NULL,
   args       TEXT,
   status     TEXT NOT NULL CHECK (status IN ('ok', 'error', 'quota_exceeded')),
+  result_count INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS access_logs_token_time_idx ON access_logs(token_id, created_at);
@@ -47,6 +48,8 @@ export function openAccessDatabase(path = accessDatabasePath()): DB {
   db.pragma("foreign_keys = ON");
   db.exec(ACCESS_SCHEMA);
   db.exec(SESSION_SCHEMA);
+  const columns = (db.prepare("PRAGMA table_info(access_logs)").all() as { name: string }[]).map((c) => c.name);
+  if (!columns.includes("result_count")) db.exec("ALTER TABLE access_logs ADD COLUMN result_count INTEGER");
   return db;
 }
 
@@ -124,12 +127,14 @@ export interface AccessLogRow {
   tool: string;
   args: string | null;
   status: "ok" | "error" | "quota_exceeded";
+  /** Jumlah hasil pencarian; null untuk alat selain pencarian dan log lama. */
+  result_count: number | null;
   created_at: string;
 }
 
 export function listLogs(
   db: DB,
-  opts: { tokenId?: number; status?: AccessLogRow["status"]; page?: number; perPage?: number } = {},
+  opts: { tokenId?: number; status?: AccessLogRow["status"] | "empty"; page?: number; perPage?: number } = {},
 ): { items: AccessLogRow[]; total: number; page: number; per_page: number } {
   const perPage = Math.min(Math.max(opts.perPage ?? 50, 1), 200);
   const page = Math.max(opts.page ?? 1, 1);
@@ -139,7 +144,8 @@ export function listLogs(
     where.push("l.token_id = ?");
     params.push(opts.tokenId);
   }
-  if (opts.status) {
+  if (opts.status === "empty") where.push("l.result_count = 0");
+  else if (opts.status) {
     where.push("l.status = ?");
     params.push(opts.status);
   }
@@ -147,7 +153,7 @@ export function listLogs(
   const total = (db.prepare(`SELECT COUNT(*) AS n FROM access_logs l ${w}`).get(...params) as { n: number }).n;
   const items = db
     .prepare(
-      `SELECT l.id, l.token_id, t.name AS token_name, l.tool, l.args, l.status, l.created_at
+      `SELECT l.id, l.token_id, t.name AS token_name, l.tool, l.args, l.status, l.result_count, l.created_at
        FROM access_logs l JOIN access_tokens t ON t.id = l.token_id ${w}
        ORDER BY l.id DESC LIMIT ? OFFSET ?`,
     )
@@ -170,7 +176,20 @@ export function callsToday(db: DB, tokenId: number): number {
   ).n;
 }
 
-export function logCall(db: DB, tokenId: number, tool: string, args: unknown, status: "ok" | "error" | "quota_exceeded"): void {
+export function logCall(
+  db: DB,
+  tokenId: number,
+  tool: string,
+  args: unknown,
+  status: "ok" | "error" | "quota_exceeded",
+  resultCount: number | null = null,
+): void {
   const summary = args === undefined ? null : JSON.stringify(args).slice(0, 300);
-  db.prepare("INSERT INTO access_logs (token_id, tool, args, status) VALUES (?, ?, ?, ?)").run(tokenId, tool, summary, status);
+  db.prepare("INSERT INTO access_logs (token_id, tool, args, status, result_count) VALUES (?, ?, ?, ?, ?)").run(
+    tokenId,
+    tool,
+    summary,
+    status,
+    resultCount,
+  );
 }

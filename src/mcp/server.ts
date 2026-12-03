@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { DB } from "../db/connection.ts";
-import { TABANNI_STATUSES, BOOK_TYPES } from "../importer/book-metadata.ts";
+import { TABANNI_STATUSES, BOOK_TYPES, type TabanniStatus } from "../importer/book-metadata.ts";
 import { findVerse, getPage, listBooks, listCategories, NotFoundError, tableOfContents } from "../library/library.ts";
 import { getAnswer, searchAnswers } from "../answers/query.ts";
 import { SOURCE_SECTIONS } from "../answers/section.ts";
@@ -20,6 +20,7 @@ Istilah di data:
 
 Cara memakai alat:
 - Kata kunci pencarian HARUS bahasa Arab. Kalau pertanyaan berbahasa Indonesia atau lainnya, terjemahkan dulu ke istilah Arab yang mungkin dipakai kitab. Setiap kata minimal 3 huruf. Kalau hasil kosong, coba sinonim atau bentuk kata lain.
+- Hasil dengan partial_match: true hanya memuat sebagian kata kunci; periksa dulu apakah memang relevan.
 - Setelah "search", buka halaman yang relevan dengan "get_page" sebelum mengutip, supaya kutipan utuh dan tepat.
 - Untuk soal-jawab, pakai "search_answers" lalu "get_answer". Soal-jawab wajib dikutip utuh tanpa diubah dan selalu menyebut source_url-nya.
 - Secara bawaan hanya sumber berstatus "tabanni" yang dicari. Sumber berstatus lain hanya dipakai kalau pengguna memintanya, dan statusnya harus disebutkan.
@@ -48,6 +49,44 @@ function failure(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true };
 }
 
+const NO_RESULTS =
+  "Tidak ada hasil. Pastikan kata kunci berbahasa Arab dan minimal 3 huruf per kata; coba sinonim atau bentuk kata lain.";
+const MAX_LIMIT = 30;
+
+/**
+ * Hasil pencarian, atau catatan bila kosong. Bila sumber berstatus lain ternyata cocok,
+ * AI diberi tahu jumlahnya supaya tidak menyimpulkan bahwa bahasannya memang tidak ada.
+ */
+function searchResult<T extends { tabanni_status: TabanniStatus }>(
+  statuses: TabanniStatus[] | undefined,
+  run: (statuses: TabanniStatus[] | undefined, limit?: number) => T[],
+) {
+  const results = run(statuses);
+  if (results.length > 0) return json({ results });
+  const searched = statuses?.length ? statuses : ["tabanni"];
+  const others = TABANNI_STATUSES.filter((s) => !searched.includes(s));
+  const hidden = others.length ? run(others, MAX_LIMIT) : [];
+  if (hidden.length === 0) return json({ results: [], note: NO_RESULTS });
+  const found = [...new Set(hidden.map((h) => h.tabanni_status))];
+  const count = hidden.length === MAX_LIMIT ? `${MAX_LIMIT} atau lebih` : String(hidden.length);
+  return json({
+    results: [],
+    note:
+      `Tidak ada hasil berstatus ${searched.join("/")}, tetapi ada ${count} sumber lain yang cocok (tabanni_status: ${found.join(", ")}). ` +
+      `Sampaikan ini ke pengguna, lalu cari lagi dengan tabanni_status ${JSON.stringify(found)} bila pengguna mau; statusnya harus disebutkan.`,
+  });
+}
+
+/** Jumlah hasil pencarian untuk log; null untuk alat yang tidak mengembalikan daftar results. */
+function countResults(result: ToolResult): number | null {
+  try {
+    const { results } = JSON.parse(result.content[0]?.text ?? "") as { results?: unknown };
+    return Array.isArray(results) ? results.length : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Menjalankan handler dan mengubah NotFoundError menjadi hasil isError yang bisa dibaca AI. */
 function safely<T>(fn: () => T) {
   try {
@@ -62,7 +101,7 @@ function safely<T>(fn: () => T) {
 export interface ToolGuard {
   /** Mengembalikan pesan penolakan, atau null bila panggilan boleh jalan. */
   before(tool: string, args: unknown): string | null;
-  after(tool: string, args: unknown, isError: boolean): void;
+  after(tool: string, args: unknown, isError: boolean, resultCount: number | null): void;
 }
 
 type ToolResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
@@ -84,10 +123,10 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
         if (refusal) return failure(refusal);
         try {
           const result = await run(...a);
-          guard.after(toolName, args, result.isError === true);
+          guard.after(toolName, args, result.isError === true, countResults(result));
           return result;
         } catch (err) {
-          guard.after(toolName, args, true);
+          guard.after(toolName, args, true, null);
           throw err;
         }
       });
@@ -100,7 +139,7 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
       title: "Daftar kategori",
       description:
         "Menampilkan semua kategori bidang (mis. system of government) beserta deskripsi, jumlah kitab, dan jumlah soal-jawabnya. " +
-        "Kategori yang sama dipakai untuk kitab dan soal-jawab.",
+        "Kategori yang sama dipakai untuk kitab dan soal-jawab. Menyaring dengan kategori induk (parent) ikut mencakup anak-anaknya.",
       annotations: READ_ONLY,
     },
     async () => json(listCategories(db)),
@@ -147,20 +186,14 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
         category: z.string().optional().describe("Batasi ke satu kategori."),
         type: TypeInput,
         tabanni_status: TabanniStatusInput,
-        limit: z.number().int().min(1).max(30).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
+        limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
       }),
       annotations: READ_ONLY,
     },
-    async ({ query, book, category, type, tabanni_status, limit }) => {
-      const results = search(db, query, { book, category, type, tabanniStatus: tabanni_status, limit });
-      if (results.length === 0) {
-        return json({
-          results: [],
-          note: "Tidak ada hasil. Pastikan kata kunci berbahasa Arab dan minimal 3 huruf per kata; coba sinonim atau bentuk kata lain.",
-        });
-      }
-      return json({ results });
-    },
+    async ({ query, book, category, type, tabanni_status, limit }) =>
+      searchResult(tabanni_status, (tabanniStatus, max = limit) =>
+        search(db, query, { book, category, type, tabanniStatus, limit: max }),
+      ),
   );
 
   server.registerTool(
@@ -220,27 +253,21 @@ export function createServer(db: DB, options: { guard?: ToolGuard } = {}): McpSe
               '"general" (halaman soal-jawab umum, topik campuran), "other".',
           ),
         tabanni_status: TabanniStatusInput,
-        limit: z.number().int().min(1).max(30).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
+        limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Jumlah hasil maksimum (bawaan 10)."),
       }),
       annotations: READ_ONLY,
     },
-    async ({ query, year_from, year_to, category, source_section, tabanni_status, limit }) => {
-      const results = searchAnswers(db, query, {
-        tabanniStatus: tabanni_status,
-        yearFrom: year_from,
-        yearTo: year_to,
-        category,
-        sourceSection: source_section,
-        limit,
-      });
-      if (results.length === 0) {
-        return json({
-          results: [],
-          note: "Tidak ada hasil. Pastikan kata kunci berbahasa Arab dan minimal 3 huruf per kata; coba sinonim atau bentuk kata lain.",
-        });
-      }
-      return json({ results });
-    },
+    async ({ query, year_from, year_to, category, source_section, tabanni_status, limit }) =>
+      searchResult(tabanni_status, (tabanniStatus, max = limit) =>
+        searchAnswers(db, query, {
+          tabanniStatus,
+          yearFrom: year_from,
+          yearTo: year_to,
+          category,
+          sourceSection: source_section,
+          limit: max,
+        }),
+      ),
   );
 
   server.registerTool(

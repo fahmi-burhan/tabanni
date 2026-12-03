@@ -76,7 +76,7 @@ describe("server MCP tabanni", () => {
 
   it("list_categories dan list_books", async () => {
     expect((await call("list_categories")).data).toEqual([
-      { name: "system of government", description: "nizham al-hukm", book_count: 1, answer_count: 0 },
+      { name: "system of government", parent: null, description: "nizham al-hukm", book_count: 1, answer_count: 0 },
     ]);
     const books = (await call("list_books", { category: "system of government" })).data;
     expect(books).toHaveLength(1);
@@ -98,6 +98,25 @@ describe("server MCP tabanni", () => {
     const empty = (await call("search", { query: "اقتصاد" })).data;
     expect(empty.results).toEqual([]);
     expect(empty.note).toMatch(/bahasa Arab/);
+  });
+
+  it("search melonggarkan kata kunci bertahap", async () => {
+    // "بالحريات" tidak ada persis; tanpa imbuhan "بال" cocok.
+    expect((await call("search", { query: "بالحريات" })).data.results).toHaveLength(2);
+    // Hanya salah satu kata yang ada.
+    const { results } = (await call("search", { query: "والحريات الاقتصادية" })).data;
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every((r: { partial_match?: boolean }) => r.partial_match === true)).toBe(true);
+    const full = (await call("search", { query: "الحريات العامة" })).data.results;
+    expect(full[0].partial_match).toBeUndefined();
+  });
+
+  it("search memberi tahu bila yang cocok hanya sumber berstatus lain", async () => {
+    db.prepare("UPDATE books SET tabanni_status = 'undetermined'").run();
+    const { results, note } = (await call("search", { query: "الحريات العامة" })).data;
+    db.prepare("UPDATE books SET tabanni_status = 'tabanni'").run();
+    expect(results).toEqual([]);
+    expect(note).toMatch(/ada 2 sumber lain.*undetermined/);
   });
 
   it("get_page memakai nomor cetak, angka Arab, atau pdf:<n>", async () => {
@@ -132,10 +151,19 @@ describe("server MCP tabanni", () => {
     db.prepare("UPDATE answers SET source_section = 'political' WHERE id = ?").run(results[0].id);
     const byCat = (await call("search_answers", { query: "الشورى", category: "consultation", source_section: "political" })).data;
     expect(byCat.results[0]).toMatchObject({ categories: ["consultation"], source_section: "political" });
+    // Menyaring kategori induk ikut mencakup anaknya.
+    db.prepare("INSERT INTO categories (name) VALUES ('politics')").run();
+    db.prepare("UPDATE categories SET parent_id = (SELECT id FROM categories WHERE name = 'politics') WHERE name = 'consultation'").run();
+    expect((await call("search_answers", { query: "الشورى", category: "politics" })).data.results).toHaveLength(1);
     expect((await call("search_answers", { query: "الشورى", category: "economy" })).data.results).toEqual([]);
     expect((await call("search_answers", { query: "الشورى", source_section: "jurisprudence" })).data.results).toEqual([]);
     const cats = (await call("list_categories", {})).data;
-    expect(cats.find((c: { name: string }) => c.name === "consultation")).toMatchObject({ answer_count: 1, book_count: 0 });
+    expect(cats.find((c: { name: string }) => c.name === "consultation")).toMatchObject({
+      parent: "politics",
+      answer_count: 1,
+      book_count: 0,
+    });
+    expect(cats.find((c: { name: string }) => c.name === "politics")).toMatchObject({ parent: null, answer_count: 1 });
     expect((await call("get_answer", { id: 999 })).isError).toBe(true);
   });
 

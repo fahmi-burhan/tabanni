@@ -30,8 +30,8 @@ function guardFor(accessDb: DB, owner: AccessToken): ToolGuard {
       }
       return null;
     },
-    after(tool, args, isError) {
-      logCall(accessDb, owner.id, tool, args, isError ? "error" : "ok");
+    after(tool, args, isError, resultCount) {
+      logCall(accessDb, owner.id, tool, args, isError ? "error" : "ok", resultCount);
     },
   };
 }

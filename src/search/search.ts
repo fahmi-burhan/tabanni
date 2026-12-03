@@ -23,6 +23,8 @@ export interface SearchHit {
   printed_page: string | null;
   review_status: string;
   snippet: string;
+  /** Ada hanya bila halaman ini tidak memuat semua kata kunci. */
+  partial_match?: true;
 }
 
 /**
@@ -31,13 +33,46 @@ export interface SearchHit {
  * butuh minimal 3 huruf, jadi kata yang lebih pendek dibuang.
  */
 export function buildQuery(keywords: string): string | null {
-  const words = normalize(keywords)
+  const words = searchWords(keywords);
+  return words.length === 0 ? null : words.map((w) => `"${w}"`).join(" ");
+}
+
+function searchWords(keywords: string): string[] {
+  return normalize(keywords)
     .split(" ")
     .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
     .filter((w) => [...w].length >= 3);
-  if (words.length === 0) return null;
-  return words.map((w) => `"${w}"`).join(" ");
 }
+
+/** Membuang "ال" beserta imbuhan di depannya (وال، بال، لل, …), asal sisanya masih 3 huruf. */
+function withoutArticle(word: string): string {
+  const stem = word.replace(/^(?:[وف]?لل|[وف]?[بك]?ال)/u, "");
+  return [...stem].length >= 3 ? stem : word;
+}
+
+/**
+ * Menjalankan pencarian dari yang paling ketat, berhenti di tahap pertama yang ada hasilnya:
+ * 1. semua kata persis; 2. semua kata tanpa "ال"; 3. sebagian kata saja (ditandai partial_match).
+ */
+export function searchInStages<T extends object>(
+  keywords: string,
+  run: (query: string) => T[],
+): (T & { partial_match?: true })[] {
+  const words = searchWords(keywords);
+  if (words.length === 0) return [];
+  const stems = [...new Set(words.map(withoutArticle))];
+  const all = (list: string[]) => list.map((w) => `"${w}"`).join(" ");
+  for (const query of new Set([all(words), all(stems)])) {
+    const rows = run(query);
+    if (rows.length > 0) return rows;
+  }
+  if (stems.length === 1) return [];
+  return run(stems.map((w) => `"${w}"`).join(" OR ")).map((r) => ({ ...r, partial_match: true as const }));
+}
+
+/** Kategori yang cocok dengan sebuah nama, termasuk anak-anaknya (satu parameter: nama). */
+export const CATEGORY_IDS_BY_NAME = `SELECT c.id FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id
+  WHERE ? IN (c.name, parent.name)`;
 
 /** Potongan WHERE untuk filter kitab (alias tabel kitab: b). */
 export function bookFilterSql(filter: BookFilter): { sql: string; params: unknown[] } {
@@ -53,21 +88,17 @@ export function bookFilterSql(filter: BookFilter): { sql: string; params: unknow
     params.push(filter.type);
   }
   if (filter.category) {
-    sql += ` AND EXISTS (SELECT 1 FROM book_categories bc JOIN categories c ON c.id = bc.category_id
-                         WHERE bc.book_id = b.id AND c.name = ?)`;
+    sql += ` AND EXISTS (SELECT 1 FROM book_categories bc
+                         WHERE bc.book_id = b.id AND bc.category_id IN (${CATEGORY_IDS_BY_NAME}))`;
     params.push(filter.category);
   }
   return { sql, params };
 }
 
 export function search(db: DB, keywords: string, options: SearchOptions = {}): SearchHit[] {
-  const query = buildQuery(keywords);
-  if (!query) return [];
   const filter = bookFilterSql(options);
-
-  return db
-    .prepare(
-      `SELECT b.slug AS book, b.title, b.type, b.tabanni_status,
+  const stmt = db.prepare(
+    `SELECT b.slug AS book, b.title, b.type, b.tabanni_status,
               p.pdf_page, p.printed_page, p.review_status,
               snippet(pages_fts, 0, '[', ']', ' … ', 64) AS snippet
        FROM pages_fts
@@ -77,6 +108,6 @@ export function search(db: DB, keywords: string, options: SearchOptions = {}): S
        WHERE pages_fts MATCH ? AND ${filter.sql}
        ORDER BY bm25(pages_fts)
        LIMIT ?`,
-    )
-    .all(query, ...filter.params, options.limit ?? 10) as SearchHit[];
+  );
+  return searchInStages(keywords, (query) => stmt.all(query, ...filter.params, options.limit ?? 10) as SearchHit[]);
 }

@@ -4,7 +4,7 @@
  */
 import type { DB } from "../db/connection.ts";
 import { TABANNI_STATUSES, type TabanniStatus } from "../importer/book-metadata.ts";
-import { categoriesOf } from "../answers/query.ts";
+import { categoriesOf, suggestionsOf } from "../answers/query.ts";
 import type { SourceSection } from "../answers/section.ts";
 import { buildQuery } from "../search/search.ts";
 
@@ -17,6 +17,8 @@ export interface AnswerListOptions {
   /** id kategori, atau "none" untuk soal-jawab yang belum berkategori. */
   category?: number | "none";
   section?: SourceSection;
+  /** id kategori: hanya soal-jawab yang punya usulan kategori itu (belum diputuskan). */
+  suggested?: number;
   page?: number;
   perPage?: number;
 }
@@ -29,6 +31,8 @@ export interface AnswerRow {
   tabanni_status: TabanniStatus;
   source_section: SourceSection | null;
   categories: string[];
+  /** Kategori yang diusulkan dan belum diputuskan admin. */
+  suggestions: string[];
   source_url: string;
   snippet: string | null;
 }
@@ -72,8 +76,15 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
   }
   if (opts.category === "none") where.push("NOT EXISTS (SELECT 1 FROM answer_categories ac WHERE ac.answer_id = a.id)");
   else if (opts.category) {
-    where.push("EXISTS (SELECT 1 FROM answer_categories ac WHERE ac.answer_id = a.id AND ac.category_id = ?)");
+    where.push(
+      `a.id IN (SELECT ac.answer_id FROM answer_categories ac JOIN categories c ON c.id = ac.category_id
+                WHERE ? IN (c.id, c.parent_id))`,
+    );
     params.push(opts.category);
+  }
+  if (opts.suggested) {
+    where.push("a.id IN (SELECT answer_id FROM answer_category_suggestions WHERE category_id = ? AND is_rejected = 0)");
+    params.push(opts.suggested);
   }
   if (opts.section) {
     where.push("a.source_section = ?");
@@ -100,9 +111,11 @@ export function listAnswersForAdmin(db: DB, opts: AnswerListOptions = {}): Answe
               ${snippet} AS snippet
        FROM ${from} ${fullWhere} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .all(...params, perPage, (page - 1) * perPage) as Omit<AnswerRow, "categories">[];
-  const cats = categoriesOf(db, rows.map((r) => r.id));
-  const items = rows.map((r) => ({ ...r, categories: cats.get(r.id) ?? [] }));
+    .all(...params, perPage, (page - 1) * perPage) as Omit<AnswerRow, "categories" | "suggestions">[];
+  const ids = rows.map((r) => r.id);
+  const cats = categoriesOf(db, ids);
+  const suggested = suggestionsOf(db, ids);
+  const items = rows.map((r) => ({ ...r, categories: cats.get(r.id) ?? [], suggestions: suggested.get(r.id) ?? [] }));
 
   return { items, total, page, per_page: perPage, counts, years: years(db), sections: sections(db) };
 }

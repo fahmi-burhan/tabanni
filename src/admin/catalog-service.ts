@@ -5,9 +5,10 @@
  */
 import type { DB } from "../db/connection.ts";
 import type { BookType, TabanniStatus } from "../importer/book-metadata.ts";
+import { CATEGORY_COUNTS } from "../library/library.ts";
 import { AdminNotFound } from "./pages-service.ts";
 
-/** Nama kategori/edisi yang bentrok dengan yang sudah ada. */
+/** Isian yang bentrok dengan data yang sudah ada (nama kembar, induk kategori yang tidak sah). */
 export class AdminConflict extends Error {}
 
 const isUnique = (err: unknown) => (err as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE";
@@ -16,27 +17,56 @@ export interface Category {
   id: number;
   name: string;
   description: string;
+  parent_id: number | null;
+  /** Status yang otomatis diberikan ke soal-jawab "undetermined" saat kategori dipasang. */
+  answer_status: TabanniStatus | null;
   book_count: number;
   answer_count: number;
+  /** Usulan yang menunggu keputusan admin (tidak termasuk kategori anak). */
+  suggestion_count: number;
 }
 
 export function listCategoriesForAdmin(db: DB): Category[] {
   return db
     .prepare(
-      `SELECT c.id, c.name, c.description,
-              (SELECT COUNT(*) FROM book_categories bc WHERE bc.category_id = c.id) AS book_count,
-              (SELECT COUNT(*) FROM answer_categories ac WHERE ac.category_id = c.id) AS answer_count
-       FROM categories c ORDER BY c.name`,
+      `SELECT c.id, c.name, c.description, c.parent_id, c.answer_status, ${CATEGORY_COUNTS},
+              (SELECT COUNT(*) FROM answer_category_suggestions s WHERE s.category_id = c.id AND s.is_rejected = 0) AS suggestion_count
+       FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id
+       ORDER BY COALESCE(parent.name, c.name), parent.name IS NOT NULL, c.name`,
     )
     .all() as Category[];
 }
 
-export function saveCategory(db: DB, id: number | null, data: { name: string; description: string }): number {
+export interface CategoryData {
+  name: string;
+  description: string;
+  parent_id: number | null;
+  answer_status: TabanniStatus | null;
+}
+
+/** Hanya satu tingkat: induk tidak boleh punya induk, dan kategori yang punya anak tidak boleh menjadi anak. */
+function checkParent(db: DB, id: number | null, parentId: number | null): void {
+  if (parentId === null) return;
+  const parent = db.prepare("SELECT parent_id FROM categories WHERE id = ?").get(parentId) as { parent_id: number | null } | undefined;
+  if (!parent || parentId === id) throw new AdminConflict("Kategori induk tidak valid.");
+  if (parent.parent_id !== null) throw new AdminConflict("Kategori induk tidak boleh berada di bawah kategori lain.");
+  if (id !== null && db.prepare("SELECT 1 FROM categories WHERE parent_id = ?").get(id)) {
+    throw new AdminConflict("Kategori ini punya kategori anak, jadi tidak bisa dimasukkan ke kategori lain.");
+  }
+}
+
+export function saveCategory(db: DB, id: number | null, data: CategoryData): number {
+  checkParent(db, id, data.parent_id);
+  const values = [data.name, data.description, data.parent_id, data.answer_status];
   try {
     if (id === null) {
-      return Number(db.prepare("INSERT INTO categories (name, description) VALUES (?, ?)").run(data.name, data.description).lastInsertRowid);
+      return Number(
+        db.prepare("INSERT INTO categories (name, description, parent_id, answer_status) VALUES (?, ?, ?, ?)").run(...values).lastInsertRowid,
+      );
     }
-    const changes = db.prepare("UPDATE categories SET name = ?, description = ? WHERE id = ?").run(data.name, data.description, id).changes;
+    const changes = db
+      .prepare("UPDATE categories SET name = ?, description = ?, parent_id = ?, answer_status = ? WHERE id = ?")
+      .run(...values, id).changes;
     if (changes === 0) throw new AdminNotFound("Kategori tidak ditemukan.");
     return id;
   } catch (err) {

@@ -31,8 +31,13 @@ export function openDatabase(path = databasePath()): DB {
 
 /** Perubahan skema untuk database yang dibuat versi lama (CREATE IF NOT EXISTS tidak menambah kolom). */
 function migrate(db: DB): void {
-  const answerColumns = (db.prepare("PRAGMA table_info(answers)").all() as { name: string }[]).map((c) => c.name);
-  if (!answerColumns.includes("source_section")) db.exec("ALTER TABLE answers ADD COLUMN source_section TEXT");
+  const addColumn = (table: string, column: string, type: string) => {
+    const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    if (!columns.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
+  addColumn("categories", "parent_id", "INTEGER REFERENCES categories(id) ON DELETE SET NULL");
+  addColumn("categories", "answer_status", "TEXT");
+  addColumn("answers", "source_section", "TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS answers_section_idx ON answers(source_section)");
   const missing = db.prepare("SELECT id, source_url FROM answers WHERE source_section IS NULL").all() as {
     id: number;
